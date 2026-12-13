@@ -15,7 +15,9 @@ from upgrades import TIER_RANK, TIER_STYLES, UPGRADE_POOL, roll_draft_cards
 if getattr(sys, "frozen", False):
     os.chdir(sys._MEIPASS)
 
-pygame.display.set_caption("(don't) kill yourself")
+pygame.display.set_caption("CRACK-POW")
+icon_surf = pygame.image.load("Balls.png")
+pygame.display.set_icon(icon_surf)
 win_width = 700
 win_height = 500
 window = pygame.display.set_mode((win_width, win_height), pygame.SCALED)
@@ -23,9 +25,7 @@ background = pygame.transform.scale(
     pygame.image.load("pongreal.png"), (win_width, win_height)
 )
 pygame.mixer.init()
-pygame.mixer.set_reserved(
-    3
-)  # Reserve Ch 0 (clear), Ch 1 (muffled), Ch 2 (cassette SFX)
+pygame.mixer.set_reserved(3)
 cas_insert = pygame.mixer.Sound("casins.ogg")
 cas_eject = pygame.mixer.Sound("casej.ogg")
 skip_sound = pygame.mixer.Sound("CRocket.ogg")
@@ -37,11 +37,10 @@ playlist = load_playlist()
 
 recent_songs = []
 current_song_name = ""
-music_state = "inserting"  # States: "inserting", "playing", "ejecting"
+music_state = "inserting"
 ch_clear = pygame.mixer.Channel(0)
 ch_muffled = pygame.mixer.Channel(1)
 ch_cassette = pygame.mixer.Channel(2)
-# Start the very first tape insert sound immediately
 ch_cassette.play(cas_insert, maxtime=1000)
 music_clarity = 0.0
 max_music_vol = 0.05
@@ -54,9 +53,9 @@ tscrit_sounds = [pygame.mixer.Sound(f"TSCrit{i}.ogg") for i in range(1, 7)]
 for s in tscrit_sounds:
     s.set_volume(0.25)
 max_speed_bounces = 0
-display_volley = 0  # Holds the number on screen while fading out
-volley_alpha = 0  # Current opacity (0 to 220)
-best_max_volley = 0  # Tracks the highest volley streak in the run
+display_volley = 0
+volley_alpha = 0
+best_max_volley = 0
 dsound = pygame.mixer.Sound("Dash.ogg")
 dsound.set_volume(0.2)
 sad_sounds = [pygame.mixer.Sound(f"Sad{i}.ogg") for i in range(1, 4)]
@@ -96,7 +95,7 @@ ball_trail = []
 
 
 def spawn_crit_particles(x, y):
-    for _ in range(25):  # Spawn 25 sparks
+    for _ in range(25):
         particles.append(
             {
                 "x": x,
@@ -119,11 +118,11 @@ gallery_index = 0
 
 
 def get_swing_dy(paddle_vy):
-    if paddle_vy < 0:  # Swinging UP -> ball goes UP at a random angle
+    if paddle_vy < 0:
         return random.choice([-6, -5, -4, -3, -2])
-    elif paddle_vy > 0:  # Swinging DOWN -> ball goes DOWN at a random angle
+    elif paddle_vy > 0:
         return random.choice([2, 3, 4, 5, 6])
-    else:  # Holding STILL -> completely unpredictable direction
+    else:
         return random.choice([-5, -4, -3, -2, 2, 3, 4, 5])
 
 
@@ -179,18 +178,16 @@ def reset_to_menu():
     shield_charges = 0
     bonus_active = False
     max_speed_bounces = 0
-    display_volley = 0  # Holds the number on screen while fading out
-    volley_alpha = 0  # Current opacity (0 to 220)
-    best_max_volley = 0  # Tracks the highest volley streak in the run
+    display_volley = 0
+    volley_alpha = 0
+    best_max_volley = 0
     show_controls = False
     picked_card_idx = -1
     pick_anim_until = 0
 
 
-# Automatically loads any image starting with 'popup_' (e.g., popup_snorlax.png, popup_2.jpg)
 SEEN_FILE = "seen_popups.json"
 
-# Load previously seen filenames from disk (if the file exists)
 if os.path.exists(SEEN_FILE):
     try:
         with open(SEEN_FILE, "r", encoding="utf-8") as f:
@@ -200,7 +197,6 @@ if os.path.exists(SEEN_FILE):
 else:
     seen_popups = set()
 
-# Store tuples of (filename, scaled_surface)
 popup_images = []
 for file in glob.glob("popup_*.*"):
     img = pygame.image.load(file).convert_alpha()
@@ -272,7 +268,6 @@ if os.path.exists(CONTROLS_FILE):
     try:
         with open(CONTROLS_FILE, "r", encoding="utf-8") as f:
             controls = json.load(f)
-        # Ensure all keys exist if new ones are added later
         for k, v in DEFAULT_CONTROLS.items():
             controls.setdefault(k, v)
     except (json.JSONDecodeError, ValueError):
@@ -286,9 +281,7 @@ def save_controls():
         json.dump(controls, f, indent=2)
 
 
-rebinding_action = (
-    None  # Tracks which action ("up", "down", "dash", etc.) is waiting for a key press
-)
+rebinding_action = None
 
 SETTINGS_FILE = "settings.json"
 if os.path.exists(SETTINGS_FILE):
@@ -315,21 +308,19 @@ draft_choices = []
 picked_card_idx = -1
 pick_anim_until = 0
 
-# Upgrade modifiers that cards will buff during the run
 crit_height = 80
 dash_cd_ms = 1200
 dash_bonus_mult = 0.10
-crit_magnet_pull = 0.0  # Pulls incoming ball Y toward your crit zone
-shield_charges = 0  # Blocks a missed ball once per charge!
+crit_magnet_pull = 0.0
+shield_charges = 0
 
-# Bonus square ball state (active until scored or missed)
 bonus_ball = GameSprite("BonusBall.png", -100, -100, 38, 38, 30)
 bonus_active = False
 bdx, bdy = 4, -3
 
-bot_react_x = win_width // 2  # Starts at center screen; cards can push this right!
+bot_react_x = win_width // 2
 
-collected_upgrades = {}  # Tracks {"CARD TITLE": count}
+collected_upgrades = {}
 
 bonus_score_reward = 2
 bonus_life_reward = 1
@@ -446,14 +437,12 @@ def draw_upgrade_list(y_start=120, show_box=True):
 while game:
     if music_state == "inserting":
         if not ch_cassette.get_busy():
-            # Avoid immediate back-to-back repeat if playlist has > 1 song
             pool = (
                 [i for i in range(len(playlist)) if i != last_song_idx]
                 if len(playlist) > 1
                 else [0]
             )
 
-            # Weight 10 for songs not yet played in this cycle, Weight 1 for already-played songs
             weights = [10 if playlist[i][2] not in seen_songs else 1 for i in pool]
             pick = random.choices(pool, weights=weights, k=1)[0]
             last_song_idx = pick
@@ -461,13 +450,10 @@ while game:
             clear_snd, muf_snd, current_song_name = playlist[pick]
             seen_songs.add(current_song_name)
 
-            # Auto-flush if every song in the playlist has now been heard!
             all_titles = {track[2] for track in playlist}
             if all_titles.issubset(seen_songs):
                 seen_songs.clear()
-                seen_songs.add(
-                    current_song_name
-                )  # Keep current song marked so it won't immediately repeat
+                seen_songs.add(current_song_name)
 
             save_seen_songs()
 
@@ -477,22 +463,18 @@ while game:
 
     elif music_state == "playing":
         if not ch_clear.get_busy():
-            # Song finished! Pop the tape out
             current_song_name = ""
             ch_cassette.play(cas_eject, maxtime=1000)
             music_state = "ejecting"
 
     elif music_state == "ejecting":
         if not ch_cassette.get_busy():
-            # Eject finished! Put the next tape in
             ch_cassette.play(cas_insert, maxtime=1000)
             music_state = "inserting"
     elif music_state == "skipping" and not ch_cassette.get_busy():
-        # 1.0s skip voice line finished! Now eject the tape
         ch_cassette.play(cas_eject, maxtime=1000)
         music_state = "ejecting"
 
-    # Muffle the music on the menu, pause screen, OR game-over screen
     target_clarity = (
         1.0 if (not menu and not finish and not paused and not drafting) else 0.0
     )
@@ -653,7 +635,7 @@ while game:
                         build_page -= 1
                     elif e.key in (pygame.K_RIGHT, pygame.K_d):
                         build_page += 1
-            else:  # Game-over screen: flip pages with A/D or restart with SPACE!
+            else:
                 if e.key in (pygame.K_LEFT, pygame.K_a):
                     build_page -= 1
                 elif e.key in (pygame.K_RIGHT, pygame.K_d):
@@ -1098,27 +1080,23 @@ while game:
     elif finish != True:
         window.blit(background, (0, 0))
         if shield_charges > 0:
-            # Subtle pulse effect using sine wave
             pulse = int(math.sin(pygame.time.get_ticks() * 0.008) * 25)
             glow_alpha = max(30, min(140, 75 + pulse))
 
-            # Translucent cyan energy field along your goal line
             barrier_w = min(24, 8 + shield_charges * 4)
             barrier_surf = pygame.Surface((barrier_w, win_height), pygame.SRCALPHA)
             barrier_surf.fill((0, 255, 255, glow_alpha))
             window.blit(barrier_surf, (0, 0))
 
-            # Crisp bright core line on the far-left edge
             pygame.draw.line(window, (150, 255, 255), (2, 0), (2, win_height), 3)
 
         if active_popup is not None:
             elapsed = pygame.time.get_ticks() - popup_start
-            duration = 1500  # Total time on screen: 1.5 seconds (1500ms)
+            duration = 1500
 
             if elapsed >= duration:
                 active_popup = None
             else:
-                # 0–300ms: fade in | 300–1100ms: stay at max opacity | 1100–1500ms: fade out
                 if elapsed < 300:
                     alpha = int((elapsed / 300) * 190)
                 elif elapsed < 1100:
@@ -1137,7 +1115,6 @@ while game:
         BallsInYoJaws.rect.x += dx
         BallsInYoJaws.rect.y += dy
 
-        # Only activates very close to your racket (last ~210px) instead of half the court
         magnet_zone_x = int(win_width * 0.30)
         if crit_magnet_pull > 0 and dx < 0 and BallsInYoJaws.rect.x < magnet_zone_x:
             sweetspot_y = Pong1.rect.top + (crit_height // 2)
@@ -1146,17 +1123,14 @@ while game:
             dist_x = max(1, BallsInYoJaws.rect.left - Pong1.rect.right)
             frames_to_impact = dist_x / abs(dx)
 
-            # Clamp ideal_dy so the magnet can't make impossible 90-degree snaps
             ideal_dy = max(-7.0, min(7.0, diff_y / frames_to_impact))
 
-            # Much gentler steering (about 1/4th the previous pull strength)
             proximity = 1.0 - (dist_x / magnet_zone_x)
             turn_rate = min(0.10, (crit_magnet_pull * 0.022) * (0.4 + proximity))
             dy += (ideal_dy - dy) * turn_rate
 
         now = pygame.time.get_ticks()
 
-        # Left paddle collision
         if pygame.sprite.collide_rect(Pong1, BallsInYoJaws) and dx < 0:
             BallsInYoJaws.rect.left = Pong1.rect.right
             dy = get_swing_dy(Pong1.vy)
@@ -1172,7 +1146,6 @@ while game:
             else:
                 dx *= -(1.10 + dash_bonus)
 
-            # Check if the ball is now at full top speed (15.0)
             if abs(dx) >= 15.0:
                 max_speed_bounces += 1
                 display_volley = max_speed_bounces
@@ -1186,7 +1159,6 @@ while game:
                 else:
                     ssound.play()
 
-        # Right paddle collision
         if pygame.sprite.collide_rect(Pong2, BallsInYoJaws) and dx > 0:
             BallsInYoJaws.rect.right = Pong2.rect.left
             dy = get_swing_dy(Pong2.vy)
@@ -1215,10 +1187,8 @@ while game:
                 else:
                     ssound.play()
 
-        # Cap max horizontal speed so the ball never tunnels through paddles
         dx = max(-15, min(15, dx))
 
-        # Top & bottom wall bounce
         if BallsInYoJaws.rect.top < 0:
             BallsInYoJaws.rect.top = 0
             dy *= -1
@@ -1226,7 +1196,6 @@ while game:
             BallsInYoJaws.rect.bottom = win_height
             dy *= -1
 
-        # HUD: Score on left, Lives on right
         draw_shadow_text(
             window,
             t["score"].format(score=Pscore1),
@@ -1255,7 +1224,6 @@ while game:
                 offset=1,
             )
 
-        # Mini Dash Cooldown Bar under Score
         now = pygame.time.get_ticks()
         total_cd = float(dash_cd_ms)
         remaining = max(0, Pong1.dash_cooldown_until - now)
@@ -1269,23 +1237,20 @@ while game:
         )
         pygame.draw.rect(window, (255, 255, 255), (bar_x, bar_y, bar_w, bar_h), 1)
 
-        # Ball passed Player 1 -> Lose 1 Life!
         if BallsInYoJaws.rect.x < -50:
             last_sad = random.choice([s for s in sad_sounds if s != last_sad])
-            if last_sad == sad_sounds[2]:  # Sad3.ogg (index 2)
+            if last_sad == sad_sounds[2]:
                 last_sad.play(maxtime=2000)
             else:
                 last_sad.play()
             boo_sound.play()
             if popup_images:
-                # Avoid immediate back-to-back repeats
                 pool = (
                     [item for item in popup_images if item[1] != last_popup]
                     if len(popup_images) > 1
                     else popup_images
                 )
 
-                # Weight 10 for unseen images, Weight 1 for already-seen images
                 weights = [10 if fname not in seen_popups else 1 for fname, _ in pool]
                 picked_name, picked_img = random.choices(pool, weights=weights, k=1)[0]
 
@@ -1293,7 +1258,6 @@ while game:
                 active_popup = picked_img
                 popup_start = pygame.time.get_ticks()
 
-                # Record and save to disk if this was a brand-new image
                 if picked_name not in seen_popups:
                     seen_popups.add(picked_name)
                     with open(SEEN_FILE, "w", encoding="utf-8") as f:
@@ -1302,10 +1266,10 @@ while game:
             if shield_charges > 0:
                 shield_charges -= 1
                 BallsInYoJaws.rect.left = 20
-                dx = abs(dx)  # Fires the ball right back at the bot!
+                dx = abs(dx)
                 spawn_crit_particles(30, BallsInYoJaws.rect.centery)
                 csound.play()
-                continue  # Skips losing a life!
+                continue
             lives -= 1
             BallsInYoJaws.rect.center = (win_width // 2, win_height // 2)
             dx = random.choice([-3, 3])
@@ -1345,7 +1309,6 @@ while game:
                 bonus_active = False
                 max_speed_bounces = 0
 
-        # Ball passed Bot -> +1 Score, trigger 3-card draft every 3 points!
         if BallsInYoJaws.rect.x > win_width + 10:
             last_yum = random.choice([s for s in yum_sounds if s != last_yum])
             last_yum.play()
@@ -1378,9 +1341,7 @@ while game:
         if volley_alpha < target_alpha:
             volley_alpha = min(target_alpha, volley_alpha + 8)
         elif volley_alpha > target_alpha:
-            volley_alpha = max(
-                0, volley_alpha - 4
-            )  # Smoothly fades out when max_speed_bounces hits 0!
+            volley_alpha = max(0, volley_alpha - 4)
 
         if volley_alpha > 0 and display_volley > 0:
             volley_str = t["max_volley"].format(volley=display_volley)
@@ -1400,7 +1361,6 @@ while game:
         Pong1.reset(window, abs(dx), crit_h=crit_height)
         Pong2.reset(window, abs(dx))
 
-        # Calculate how many afterimages to keep based on horizontal speed (0 at speed 3, up to ~18 at max speed)
         speed = abs(dx)
         max_trail = int((speed - 3.2) * 1.5)
 
@@ -1409,11 +1369,9 @@ while game:
         else:
             ball_trail.clear()
 
-        # Trim oldest positions so the trail length matches the current speed
         while len(ball_trail) > max_trail:
             ball_trail.pop(0)
 
-        # Draw older positions fainter and newer positions brighter
         for i, pos in enumerate(ball_trail):
             alpha = int(((i + 1) / (len(ball_trail) + 1)) * 140)
             ghost = BallsInYoJaws.image.copy()
@@ -1646,4 +1604,3 @@ while game:
 
     pygame.display.update()
     clock.tick(FPS)
-    
