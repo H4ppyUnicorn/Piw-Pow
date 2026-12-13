@@ -483,6 +483,13 @@ while game:
             pygame.display.toggle_fullscreen()
             continue
 
+        if show_controls and rebinding_action is not None:
+                if e.key != pygame.K_ESCAPE:
+                    controls[rebinding_action] = e.key
+                    save_controls()
+                rebinding_action = None
+                continue
+
         if e.type == pygame.QUIT:
             game = False
         if e.type == pygame.KEYUP:
@@ -509,13 +516,29 @@ while game:
             if menu:
                 if e.key == pygame.K_c and not show_gallery and not show_records:
                     show_controls = not show_controls
+                    rebinding_action = None
+                elif show_controls:
+                    bind_map = {
+                        pygame.K_1: "up",
+                        pygame.K_2: "down",
+                        pygame.K_3: "dash",
+                        pygame.K_4: "skip",
+                        pygame.K_5: "vol_down",
+                        pygame.K_6: "vol_up",
+                    }
+                    if e.key in bind_map:
+                        rebinding_action = bind_map[e.key]
+                    elif e.key == pygame.K_0:
+                        controls = DEFAULT_CONTROLS.copy()
+                        save_controls()
+                    elif e.key == pygame.K_ESCAPE:
+                        show_controls = False
                 elif e.key == pygame.K_g and not show_controls and not show_records:
                     show_gallery = not show_gallery
                     gallery_index = 0
                 elif e.key == pygame.K_h and not show_controls and not show_gallery:
                     show_records = not show_records
-                elif (show_controls or show_gallery or show_records) and e.key == pygame.K_ESCAPE:
-                    show_controls = False
+                elif (show_gallery or show_records) and e.key == pygame.K_ESCAPE:
                     show_gallery = False
                     show_records = False
                 elif show_gallery and popup_images:
@@ -530,6 +553,7 @@ while game:
                     and e.key in (pygame.K_SPACE, pygame.K_RETURN)
                 ):
                     menu = False
+
             elif drafting:
                 if picked_card_idx == -1:
                     if e.key == pygame.K_1 and len(draft_choices) >= 1:
@@ -657,53 +681,64 @@ while game:
             )
 
         elif show_controls:
-            # Taller box (350px) so all 8 lines + the close prompt fit inside the yellow border
-            overlay = pygame.Surface((520, 350), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 195))
+            overlay = pygame.Surface((540, 370), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 200))
             overlay_rect = overlay.get_rect(center=(win_width // 2, win_height // 2))
             window.blit(overlay, overlay_rect)
             pygame.draw.rect(window, (255, 215, 0), overlay_rect, 2)
 
             draw_shadow_text(
                 window,
-                "CONTROLS",
+                "CONTROLS (Press 1-6 to Rebind)",
                 font,
                 (255, 215, 0),
                 (120, 90, 0),
-                (win_width // 2, 110),
+                (win_width // 2, 100),
             )
 
-            controls_lines = [
-                "W/S or UP/DOWN arrow keys - Move",
-                "Press SHIFT WHILE moving to DASH",
-                "SPACE - Pause / Unpause",
-                "Hold TAB - View Current Upgrades",
-                "N - Skip Song",
-                "Hold N - Flush Song History",
-                "Q / E - Music Volume Down / Up",
-                "Hold R - Restart to Menu",
-                "F11 - Toggle Fullscreen",
+            bind_rows = [
+                ("1", "up", "Move Up (+ UP Arrow)"),
+                ("2", "down", "Move Down (+ DOWN Arrow)"),
+                ("3", "dash", "Dash (While Moving)"),
+                ("4", "skip", "Skip / Hold to Flush Song"),
+                ("5", "vol_down", "Music Volume Down"),
+                ("6", "vol_up", "Music Volume Up"),
             ]
 
-            # Tighter 25px spacing starting at y=152
-            for i, line in enumerate(controls_lines):
+            for i, (num, action_key, label) in enumerate(bind_rows):
+                if rebinding_action == action_key:
+                    key_str = ">>> PRESS ANY KEY <<<"
+                    row_color = (0, 255, 255)
+                else:
+                    key_str = pygame.key.name(controls[action_key]).upper()
+                    row_color = (255, 255, 255)
+
                 draw_shadow_text(
                     window,
-                    line,
+                    f"[{num}] {label}:  {key_str}",
                     small_font,
-                    (255, 255, 255),
+                    row_color,
                     (50, 50, 50),
-                    (win_width // 2, 152 + i * 25),
+                    (win_width // 2, 145 + i * 28),
                 )
 
             draw_shadow_text(
                 window,
-                "Press C to Close",
+                "Fixed: SPACE Pause | TAB Build | F11 Fullscreen | Hold R Restart",
+                small_font,
+                (180, 180, 180),
+                (40, 40, 40),
+                (win_width // 2, 335),
+            )
+            draw_shadow_text(
+                window,
+                "[0] Reset Defaults   |   [C] Close",
                 small_font,
                 (180, 220, 255),
                 (40, 60, 80),
-                (win_width // 2, 385),
+                (win_width // 2, 375),
             )
+
             
         elif show_records:
             overlay = pygame.Surface((500, 380), pygame.SRCALPHA)
