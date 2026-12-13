@@ -1,3 +1,5 @@
+import os
+
 import pygame
 
 SONGS = [
@@ -25,6 +27,10 @@ SONGS = [
 
 def load_playlist():
     return [
-        (pygame.mixer.Sound(clear_file), pygame.mixer.Sound(muf_file), title)
+        (
+            pygame.mixer.Sound(os.path.join("music", "normal", clear_file)),
+            pygame.mixer.Sound(os.path.join("music", "muffled", muf_file)),
+            title,
+        )
         for clear_file, muf_file, title in SONGS
     ]

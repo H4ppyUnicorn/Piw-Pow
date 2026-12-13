@@ -1,4 +1,5 @@
 import math
+import os
 import random
 
 import pygame
@@ -24,8 +25,9 @@ def draw_shadow_text(window, text, font_obj, color, shadow_color, center_pos, of
 class GameSprite(pygame.sprite.Sprite):
     def __init__(self, player_image, player_x, player_y, size_x, size_y, player_speed):
         super().__init__()
+        img_path = os.path.join("sprites", player_image)
         self.image = pygame.transform.scale(
-            pygame.image.load(player_image), (size_x, size_y)
+            pygame.image.load(img_path), (size_x, size_y)
         )
         self.speed = player_speed
         self.rect = self.image.get_rect()

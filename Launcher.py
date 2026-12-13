@@ -16,19 +16,21 @@ if getattr(sys, "frozen", False):
     os.chdir(sys._MEIPASS)
 
 pygame.display.set_caption("CRACK-POW")
-icon_surf = pygame.image.load("Balls.png")
+icon_surf = pygame.image.load(os.path.join("sprites", "Balls.png"))
 pygame.display.set_icon(icon_surf)
 win_width = 700
 win_height = 500
 window = pygame.display.set_mode((win_width, win_height), pygame.SCALED)
 background = pygame.transform.scale(
-    pygame.image.load("pongreal.png"), (win_width, win_height)
+    pygame.image.load(os.path.join("sprites", "pongreal.png")), (win_width, win_height)
 )
 pygame.mixer.init()
+def load_sfx(filename):
+    return pygame.mixer.Sound(os.path.join("sfx", filename))
 pygame.mixer.set_reserved(3)
-cas_insert = pygame.mixer.Sound("casins.ogg")
-cas_eject = pygame.mixer.Sound("casej.ogg")
-skip_sound = pygame.mixer.Sound("CRocket.ogg")
+cas_insert = load_sfx("casins.ogg")
+cas_eject = load_sfx("casej.ogg")
+skip_sound = load_sfx("CRocket.ogg")
 cas_insert.set_volume(0.3)
 cas_eject.set_volume(0.3)
 skip_sound.set_volume(0.3)
@@ -45,25 +47,25 @@ ch_cassette.play(cas_insert, maxtime=1000)
 music_clarity = 0.0
 max_music_vol = 0.05
 vol_hud_until = 0
-ssound = pygame.mixer.Sound("Rocket.ogg")
+ssound = load_sfx("Rocket.ogg")
 ssound.set_volume(0.2)
-csound = pygame.mixer.Sound("Crit1.ogg")
+csound = load_sfx("Crit1.ogg")
 csound.set_volume(0.2)
-tscrit_sounds = [pygame.mixer.Sound(f"TSCrit{i}.ogg") for i in range(1, 7)]
+tscrit_sounds = [load_sfx(f"TSCrit{i}.ogg") for i in range(1, 7)]
 for s in tscrit_sounds:
     s.set_volume(0.25)
 max_speed_bounces = 0
 display_volley = 0
 volley_alpha = 0
 best_max_volley = 0
-dsound = pygame.mixer.Sound("Dash.ogg")
+dsound = load_sfx("Dash.ogg")
 dsound.set_volume(0.2)
-sad_sounds = [pygame.mixer.Sound(f"Sad{i}.ogg") for i in range(1, 4)]
-yum_sounds = [pygame.mixer.Sound(f"Yum{i}.ogg") for i in range(1, 4)]
-rsound = pygame.mixer.Sound("restart.ogg")
+sad_sounds = [load_sfx(f"Sad{i}.ogg") for i in range(1, 4)]
+yum_sounds = [load_sfx(f"Yum{i}.ogg") for i in range(1, 4)]
+rsound = load_sfx("restart.ogg")
 rsound.set_volume(0.2)
-boo_sound = pygame.mixer.Sound("Boo.ogg")
-cheer_sound = pygame.mixer.Sound("Cheer.ogg")
+boo_sound = load_sfx("Boo.ogg")
+cheer_sound = load_sfx("Cheer.ogg")
 boo_sound.set_volume(0.25)
 cheer_sound.set_volume(0.25)
 r_hold_start = None
@@ -198,7 +200,7 @@ else:
     seen_popups = set()
 
 popup_images = []
-for file in glob.glob("popup_*.*"):
+for file in glob.glob(os.path.join("popups", "popup_*.*")):
     img = pygame.image.load(file).convert_alpha()
     w, h = img.get_size()
     ratio = min(420 / w, 320 / h)
@@ -226,7 +228,7 @@ def save_seen_songs():
         json.dump(list(seen_songs), f, indent=2)
 
 
-flush_sound = pygame.mixer.Sound("flush.ogg")
+flush_sound = load_sfx("flush.ogg")
 flush_sound.set_volume(0.3)
 
 n_hold_start = None
