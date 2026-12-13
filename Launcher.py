@@ -119,8 +119,10 @@ show_gallery = False
 gallery_index = 0
 
 
-def get_swing_dy(paddle_vy):
-    if paddle_vy < 0:
+def get_swing_dy(paddle_vy, is_dashing=False):
+    if is_dashing and paddle_vy == 0:
+        return random.choice([-1, 0, 1])
+    elif paddle_vy < 0:
         return random.choice([-6, -5, -4, -3, -2])
     elif paddle_vy > 0:
         return random.choice([2, 3, 4, 5, 6])
@@ -623,14 +625,7 @@ while game:
                 if e.key == pygame.K_SPACE:
                     paused = not paused
                 elif not paused and e.key == controls["dash"]:
-                    keys = pygame.key.get_pressed()
-                    if (
-                        keys[controls["up"]]
-                        or keys[controls["down"]]
-                        or keys[pygame.K_UP]
-                        or keys[pygame.K_DOWN]
-                    ):
-                        Pong1.trigger_dash(dash_cd_ms, dsound)
+                    Pong1.trigger_dash(dash_cd_ms, dsound)
 
                 elif pygame.key.get_pressed()[pygame.K_TAB]:
                     if e.key in (pygame.K_LEFT, pygame.K_a):
@@ -1112,7 +1107,17 @@ while game:
                 window.blit(temp_img, popup_rect)
 
         Pong1.update_l(win_height, controls)
-        Pong2.update_ai(BallsInYoJaws, dx, bot_react_x, win_width, win_height, dsound)
+        Pong2.update_ai(
+            BallsInYoJaws,
+            dx,
+            bot_react_x,
+            win_width,
+            win_height,
+            dsound,
+            bonus_ball if bonus_active else None,
+            bdx,
+        )
+
 
         BallsInYoJaws.rect.x += dx
         BallsInYoJaws.rect.y += dy
@@ -1135,8 +1140,8 @@ while game:
 
         if pygame.sprite.collide_rect(Pong1, BallsInYoJaws) and dx < 0:
             BallsInYoJaws.rect.left = Pong1.rect.right
-            dy = get_swing_dy(Pong1.vy)
             is_dashing = now < Pong1.dash_until
+            dy = get_swing_dy(Pong1.vy, is_dashing)
             dash_bonus = dash_bonus_mult if is_dashing else 0.0
 
             is_crit = BallsInYoJaws.rect.centery < Pong1.rect.top + crit_height
@@ -1163,8 +1168,8 @@ while game:
 
         if pygame.sprite.collide_rect(Pong2, BallsInYoJaws) and dx > 0:
             BallsInYoJaws.rect.right = Pong2.rect.left
-            dy = get_swing_dy(Pong2.vy)
             is_dashing = now < Pong2.dash_until
+            dy = get_swing_dy(Pong2.vy, is_dashing)
             dash_bonus = 0.10 if is_dashing else 0.0
 
             is_crit = BallsInYoJaws.rect.centery < Pong2.rect.top + 80
@@ -1391,13 +1396,13 @@ while game:
             if pygame.sprite.collide_rect(Pong1, bonus_ball) and bdx < 0:
                 bonus_ball.rect.left = Pong1.rect.right
                 bdx *= -1.12
-                bdy = get_swing_dy(Pong1.vy)
+                bdy = get_swing_dy(Pong1.vy, now < Pong1.dash_until)
                 ssound.play()
 
             if pygame.sprite.collide_rect(Pong2, bonus_ball) and bdx > 0:
                 bonus_ball.rect.right = Pong2.rect.left
                 bdx *= -1.12
-                bdy = get_swing_dy(Pong2.vy)
+                bdy = get_swing_dy(Pong2.vy, now < Pong2.dash_until)
                 ssound.play()
 
             if bonus_ball.rect.x < -50:

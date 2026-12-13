@@ -75,14 +75,27 @@ class Player(GameSprite):
             self.vy = 1
 
 
-    def update_ai(self, ball, dx, bot_react_x, win_width, win_height, dash_sound):
+    def update_ai(self, ball, dx, bot_react_x, win_width, win_height, dash_sound, bonus_ball=None, bdx=0):
         now = pygame.time.get_ticks()
         self.vy = 0
+
+        target_ball = None
+        target_dx = 0
         if dx > 0 and ball.rect.x > bot_react_x:
-            distance = ball.rect.centery - self.rect.centery
+            target_ball = ball
+            target_dx = dx
+        if bonus_ball is not None and bdx > 0 and bonus_ball.rect.x > bot_react_x:  # noqa: SIM102
+            if target_ball is None or bonus_ball.rect.x > target_ball.rect.x:
+                target_ball = bonus_ball
+                target_dx = bdx
+
+        if target_ball is not None:
+            aim_y = self.rect.top + 40
+            distance = target_ball.rect.centery - aim_y
             current_speed = self.get_current_speed()
+
             if (
-                ball.rect.x > win_width - 150
+                target_ball.rect.x > win_width - 150
                 and abs(distance) < 40
                 and now > self.feint_until + 600
             ) and random.random() < 0.45:
@@ -98,14 +111,15 @@ class Player(GameSprite):
                     self.vy = 1
                 return
 
-            if abs(distance) > 85 and now > self.dash_until + 2000:
-                self.dash_until = now + 500
+            if (abs(distance) > 75 or abs(target_dx) >= 12) and now > self.dash_cooldown_until:
+                self.dash_until = now + 450
+                self.dash_cooldown_until = now + 1600
                 dash_sound.play()
 
-            if distance < -25 and self.rect.y > -10:
+            if distance < -15 and self.rect.y > -10:
                 self.rect.y -= current_speed
                 self.vy = -1
-            elif distance > 25 and self.rect.y < win_height - 100:
+            elif distance > 15 and self.rect.y < win_height - 100:
                 self.rect.y += current_speed
                 self.vy = 1
         else:
@@ -116,6 +130,7 @@ class Player(GameSprite):
             elif beat_step == 1 and self.rect.y < win_height - 190:
                 self.rect.y += self.base_speed * 0.9
                 self.vy = 1
+
 
     def reset(self, window, ball_speed=0, crit_h=80):
         now = pygame.time.get_ticks()
