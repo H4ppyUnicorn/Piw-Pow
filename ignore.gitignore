@@ -1,0 +1,12 @@
+# Personal save files
+*.json
+
+# PyInstaller build outputs & archives
+dist/
+build/
+*.spec
+*.rar
+*.zip
+
+# Python cache
+__pycache__/
