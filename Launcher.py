@@ -7,11 +7,12 @@ import sys
 
 import pygame
 
+from lang import TEXTS, get_card_text
 from playlist_data import load_playlist
 from sprites import GameSprite, Player, draw_shadow_text
 from upgrades import TIER_RANK, TIER_STYLES, UPGRADE_POOL, roll_draft_cards
 
-if getattr(sys, 'frozen', False):
+if getattr(sys, "frozen", False):
     os.chdir(sys._MEIPASS)
 
 pygame.display.set_caption("(don't) kill yourself")
@@ -77,8 +78,9 @@ finish = False
 clock = pygame.time.Clock()
 FPS = 90
 pygame.font.init()
-font = pygame.font.Font(None, 35)
-small_font = pygame.font.Font(None, 24)
+font = pygame.font.SysFont("arial", 28, bold=True)
+small_font = pygame.font.SysFont("arial", 18, bold=True)
+title_font = pygame.font.SysFont("arial", 46, bold=True)
 Pscore1 = 0
 
 Pong1 = Player("rocketaL.png", 0, 180, 80, 150, 4, net_offset=22)
@@ -115,8 +117,6 @@ show_controls = False
 show_gallery = False
 gallery_index = 0
 
-title_font = pygame.font.Font(None, 55)
-
 
 def get_swing_dy(paddle_vy):
     if paddle_vy < 0:  # Swinging UP -> ball goes UP at a random angle
@@ -147,7 +147,9 @@ def reset_to_menu():
         shield_charges, \
         bonus_active, \
         next_draft_score, \
-        build_page
+        build_page, \
+        picked_card_idx, \
+        pick_anim_until
     global crit_height, dash_cd_ms, dash_bonus_mult, bot_react_x
     Pscore1 = 0
     lives = 10
@@ -181,6 +183,8 @@ def reset_to_menu():
     volley_alpha = 0  # Current opacity (0 to 220)
     best_max_volley = 0  # Tracks the highest volley streak in the run
     show_controls = False
+    picked_card_idx = -1
+    pick_anim_until = 0
 
 
 # Automatically loads any image starting with 'popup_' (e.g., popup_snorlax.png, popup_2.jpg)
@@ -244,9 +248,11 @@ if os.path.exists(SCORES_FILE):
 else:
     records_data = {"high_score": 0, "best_volley": 0, "best_build": []}
 
+
 def save_records():
     with open(SCORES_FILE, "w", encoding="utf-8") as f:
         json.dump(records_data, f, indent=2)
+
 
 show_records = False
 new_high_score = False
@@ -274,11 +280,33 @@ if os.path.exists(CONTROLS_FILE):
 else:
     controls = DEFAULT_CONTROLS.copy()
 
+
 def save_controls():
     with open(CONTROLS_FILE, "w", encoding="utf-8") as f:
         json.dump(controls, f, indent=2)
 
-rebinding_action = None  # Tracks which action ("up", "down", "dash", etc.) is waiting for a key press
+
+rebinding_action = (
+    None  # Tracks which action ("up", "down", "dash", etc.) is waiting for a key press
+)
+
+SETTINGS_FILE = "settings.json"
+if os.path.exists(SETTINGS_FILE):
+    try:
+        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+            current_lang = json.load(f).get("lang", "en")
+    except (json.JSONDecodeError, ValueError):
+        current_lang = "en"
+else:
+    current_lang = "en"
+
+
+def save_lang():
+    with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+        json.dump({"lang": current_lang}, f, indent=2)
+
+
+show_lang = False
 
 lives = 10
 next_draft_score = 3
@@ -316,10 +344,9 @@ def apply_upgrade(card):
 
     card_id = card["id"]
     val = card["val"]
-    title = card["title"]
     tier = card["tier"]
 
-    key = (title, tier)
+    key = (card_id, val, tier)
     collected_upgrades[key] = collected_upgrades.get(key, 0) + 1
 
     if card_id == "crit_zone":
@@ -351,9 +378,10 @@ def apply_upgrade(card):
 
 def draw_upgrade_list(y_start=120, show_box=True):
     global build_page
+    t = TEXTS[current_lang]
     items = sorted(
         collected_upgrades.items(),
-        key=lambda x: TIER_RANK[x[0][1]],
+        key=lambda x: TIER_RANK[x[0][2]],
         reverse=True,
     )
 
@@ -363,15 +391,15 @@ def draw_upgrade_list(y_start=120, show_box=True):
 
     if show_box:
         box = pygame.Surface((420, 290), pygame.SRCALPHA)
-        box.fill((0, 0, 0, 195))
+        box.fill((0, 0, 0, 235))
         box_rect = box.get_rect(center=(win_width // 2, y_start + 125))
         window.blit(box, box_rect)
         pygame.draw.rect(window, (255, 215, 0), box_rect, 2)
 
     header = (
-        f"CURRENT BUILD ({build_page + 1}/{total_pages})"
+        t["build_page"].format(page=build_page + 1, total=total_pages)
         if total_pages > 1
-        else "CURRENT BUILD"
+        else t["build_title"]
     )
     draw_shadow_text(
         window, header, font, (255, 215, 0), (100, 80, 0), (win_width // 2, y_start)
@@ -380,7 +408,7 @@ def draw_upgrade_list(y_start=120, show_box=True):
     if not items:
         draw_shadow_text(
             window,
-            "No upgrades yet!",
+            t["no_upgrades"],
             small_font,
             (180, 180, 180),
             (50, 50, 50),
@@ -389,9 +417,11 @@ def draw_upgrade_list(y_start=120, show_box=True):
         return
 
     page_items = items[build_page * per_page : (build_page + 1) * per_page]
-    for idx, ((title, tier), count) in enumerate(page_items):
+    for idx, ((cid, cval, tier), count) in enumerate(page_items):
         style = TIER_STYLES[tier]
-        line = f"{title}  x{count}  [{style['label']}]"
+        c_title, _ = get_card_text(current_lang, cid, cval)
+        tier_label = t["tiers"][tier]
+        line = f"{c_title}  x{count}  [{tier_label}]"
         draw_shadow_text(
             window,
             line,
@@ -404,7 +434,7 @@ def draw_upgrade_list(y_start=120, show_box=True):
     if total_pages > 1:
         draw_shadow_text(
             window,
-            "< A / D > Flip Page",
+            t["flip_page"],
             small_font,
             (180, 220, 255),
             (40, 60, 80),
@@ -477,22 +507,22 @@ while game:
     ch_muffled.set_volume((max_music_vol * 1.4) * (1.0 - music_clarity))
 
     for e in pygame.event.get():
-        if e.type == pygame.KEYUP and (e.key == pygame.K_F11 or (
-            e.key == pygame.K_RETURN and (pygame.key.get_mods() & pygame.KMOD_ALT)
-        )):
-            pygame.display.toggle_fullscreen()
-            continue
+        if e.type == pygame.QUIT:
+            game = False
+        if e.type == pygame.KEYUP:
+            if e.key == pygame.K_F11 or (
+                e.key == pygame.K_RETURN and (pygame.key.get_mods() & pygame.KMOD_ALT)
+            ):
+                pygame.display.toggle_fullscreen()
+                continue
 
-        if show_controls and rebinding_action is not None:
+            if show_controls and rebinding_action is not None:
                 if e.key != pygame.K_ESCAPE:
                     controls[rebinding_action] = e.key
                     save_controls()
                 rebinding_action = None
                 continue
 
-        if e.type == pygame.QUIT:
-            game = False
-        if e.type == pygame.KEYUP:
             if e.key == controls["vol_down"]:
                 max_music_vol = round(max(0.0, max_music_vol - 0.01), 2)
                 vol_hud_until = pygame.time.get_ticks() + 1500
@@ -501,7 +531,6 @@ while game:
                 vol_hud_until = pygame.time.get_ticks() + 1500
 
             if e.key == controls["skip"] and music_state == "playing":
-                # Only skip if it was a quick tap (held less than 350ms)
                 if (
                     n_hold_start is not None
                     and (pygame.time.get_ticks() - n_hold_start) < 350
@@ -512,9 +541,14 @@ while game:
                     ch_cassette.play(skip_sound, maxtime=1000)
                     music_state = "skipping"
                 n_hold_start = None
-        
+
             if menu:
-                if e.key == pygame.K_c and not show_gallery and not show_records:
+                if (
+                    e.key == pygame.K_c
+                    and not show_gallery
+                    and not show_records
+                    and not show_lang
+                ):
                     show_controls = not show_controls
                     rebinding_action = None
                 elif show_controls:
@@ -533,11 +567,39 @@ while game:
                         save_controls()
                     elif e.key == pygame.K_ESCAPE:
                         show_controls = False
-                elif e.key == pygame.K_g and not show_controls and not show_records:
+                elif (
+                    e.key == pygame.K_g
+                    and not show_controls
+                    and not show_records
+                    and not show_lang
+                ):
                     show_gallery = not show_gallery
                     gallery_index = 0
-                elif e.key == pygame.K_h and not show_controls and not show_gallery:
+                elif (
+                    e.key == pygame.K_h
+                    and not show_controls
+                    and not show_gallery
+                    and not show_lang
+                ):
                     show_records = not show_records
+                elif (
+                    e.key == pygame.K_l
+                    and not show_controls
+                    and not show_gallery
+                    and not show_records
+                ):
+                    show_lang = not show_lang
+                elif show_lang:
+                    if e.key == pygame.K_1:
+                        current_lang = "en"
+                        save_lang()
+                        show_lang = False
+                    elif e.key == pygame.K_2:
+                        current_lang = "ru"
+                        save_lang()
+                        show_lang = False
+                    elif e.key == pygame.K_ESCAPE:
+                        show_lang = False
                 elif (show_gallery or show_records) and e.key == pygame.K_ESCAPE:
                     show_gallery = False
                     show_records = False
@@ -550,6 +612,7 @@ while game:
                     not show_controls
                     and not show_gallery
                     and not show_records
+                    and not show_lang
                     and e.key in (pygame.K_SPACE, pygame.K_RETURN)
                 ):
                     menu = False
@@ -571,7 +634,6 @@ while game:
                         picked_card_idx = 2
                         pick_anim_until = pygame.time.get_ticks() + 450
                         csound.play()
-
 
             elif not finish:
                 if e.key == pygame.K_SPACE:
@@ -599,12 +661,13 @@ while game:
                 elif e.key in (pygame.K_SPACE, pygame.K_RETURN):
                     reset_to_menu()
 
+        t = TEXTS[current_lang]
+
     if menu:
         window.blit(background, (0, 0))
         Pong1.reset(window, crit_h=crit_height)
         Pong2.reset(window)
 
-        # Count how many currently loaded popup_* files have been seen
         total_popups = len(popup_images)
         unlocked_count = sum(1 for fname, _ in popup_images if fname in seen_popups)
 
@@ -617,7 +680,7 @@ while game:
 
             draw_shadow_text(
                 window,
-                f"FAIL GALLERY ({unlocked_count} / {total_popups})",
+                t["gallery_title"].format(unlocked=unlocked_count, total=total_popups),
                 font,
                 (255, 215, 0),
                 (120, 90, 0),
@@ -633,10 +696,8 @@ while game:
                     window.blit(surf, img_rect)
                     clean_name = fname.removeprefix("popup_")
                     label = f"#{gallery_index + 1}: {clean_name}"
-
                     label_color = (255, 255, 255)
                 else:
-                    # Locked silhouette box so unseen images stay a surprise!
                     lock_box = pygame.Surface((260, 200), pygame.SRCALPHA)
                     lock_box.fill((40, 40, 50, 180))
                     lock_rect = lock_box.get_rect(center=(win_width // 2, 245))
@@ -650,7 +711,7 @@ while game:
                         (30, 30, 40),
                         (win_width // 2, 245),
                     )
-                    label = f"#{gallery_index + 1}: [LOCKED - Fail more to unlock!]"
+                    label = t["gallery_locked"].format(num=gallery_index + 1)
                     label_color = (160, 160, 160)
 
                 draw_shadow_text(
@@ -664,7 +725,7 @@ while game:
             else:
                 draw_shadow_text(
                     window,
-                    "No popup_* images found in folder!",
+                    t["gallery_empty"],
                     small_font,
                     (200, 200, 200),
                     (50, 50, 50),
@@ -673,7 +734,7 @@ while game:
 
             draw_shadow_text(
                 window,
-                "< A / D > Browse   |   G / ESC to Close",
+                t["gallery_nav"],
                 small_font,
                 (180, 220, 255),
                 (40, 60, 80),
@@ -681,7 +742,7 @@ while game:
             )
 
         elif show_controls:
-            overlay = pygame.Surface((540, 370), pygame.SRCALPHA)
+            overlay = pygame.Surface((560, 370), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 200))
             overlay_rect = overlay.get_rect(center=(win_width // 2, win_height // 2))
             window.blit(overlay, overlay_rect)
@@ -689,7 +750,7 @@ while game:
 
             draw_shadow_text(
                 window,
-                "CONTROLS (Press 1-6 to Rebind)",
+                t["ctrl_title"],
                 font,
                 (255, 215, 0),
                 (120, 90, 0),
@@ -697,17 +758,17 @@ while game:
             )
 
             bind_rows = [
-                ("1", "up", "Move Up (+ UP Arrow)"),
-                ("2", "down", "Move Down (+ DOWN Arrow)"),
-                ("3", "dash", "Dash (While Moving)"),
-                ("4", "skip", "Skip / Hold to Flush Song"),
-                ("5", "vol_down", "Music Volume Down"),
-                ("6", "vol_up", "Music Volume Up"),
+                ("1", "up", t["ctrl_up"]),
+                ("2", "down", t["ctrl_down"]),
+                ("3", "dash", t["ctrl_dash"]),
+                ("4", "skip", t["ctrl_skip"]),
+                ("5", "vol_down", t["ctrl_vdown"]),
+                ("6", "vol_up", t["ctrl_vup"]),
             ]
 
             for i, (num, action_key, label) in enumerate(bind_rows):
                 if rebinding_action == action_key:
-                    key_str = ">>> PRESS ANY KEY <<<"
+                    key_str = t["ctrl_press"]
                     row_color = (0, 255, 255)
                 else:
                     key_str = pygame.key.name(controls[action_key]).upper()
@@ -724,7 +785,7 @@ while game:
 
             draw_shadow_text(
                 window,
-                "Fixed: SPACE Pause | TAB Build | F11 Fullscreen | Hold R Restart",
+                t["ctrl_fixed"],
                 small_font,
                 (180, 180, 180),
                 (40, 40, 40),
@@ -732,14 +793,13 @@ while game:
             )
             draw_shadow_text(
                 window,
-                "[0] Reset Defaults   |   [C] Close",
+                t["ctrl_footer"],
                 small_font,
                 (180, 220, 255),
                 (40, 60, 80),
                 (win_width // 2, 375),
             )
 
-            
         elif show_records:
             overlay = pygame.Surface((500, 380), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 200))
@@ -749,7 +809,7 @@ while game:
 
             draw_shadow_text(
                 window,
-                "ALL-TIME RECORDS",
+                t["records_title"],
                 font,
                 (255, 215, 0),
                 (120, 90, 0),
@@ -757,7 +817,7 @@ while game:
             )
             draw_shadow_text(
                 window,
-                f"Highest Score: {records_data.get('high_score', 0)}",
+                t["rec_score"].format(score=records_data.get("high_score", 0)),
                 font,
                 (100, 255, 100),
                 (20, 80, 20),
@@ -765,7 +825,7 @@ while game:
             )
             draw_shadow_text(
                 window,
-                f"Best Max-Speed Volley: {records_data.get('best_volley', 0)}",
+                t["rec_volley"].format(volley=records_data.get("best_volley", 0)),
                 font,
                 (0, 255, 255),
                 (0, 80, 90),
@@ -774,7 +834,7 @@ while game:
 
             draw_shadow_text(
                 window,
-                "RECORD RUN BUILD (TOP 5)",
+                t["rec_build"],
                 small_font,
                 (255, 215, 0),
                 (90, 70, 0),
@@ -785,7 +845,7 @@ while game:
             if not best_build:
                 draw_shadow_text(
                     window,
-                    "No record run saved yet!",
+                    t["rec_empty"],
                     small_font,
                     (180, 180, 180),
                     (50, 50, 50),
@@ -794,7 +854,14 @@ while game:
             else:
                 for idx, item in enumerate(best_build[:5]):
                     style = TIER_STYLES[item["tier"]]
-                    line = f"{item['title']}  x{item['count']}  [{style['label']}]"
+                    tier_label = t["tiers"][item["tier"]]
+                    if "id" in item:
+                        c_title, _ = get_card_text(
+                            current_lang, item["id"], item["val"]
+                        )
+                    else:
+                        c_title = item.get("title", "UPGRADE")
+                    line = f"{c_title}  x{item['count']}  [{tier_label}]"
                     draw_shadow_text(
                         window,
                         line,
@@ -806,16 +873,59 @@ while game:
 
             draw_shadow_text(
                 window,
-                "Press H or ESC to Close",
+                t["rec_close"],
                 small_font,
                 (180, 220, 255),
                 (40, 60, 80),
                 (win_width // 2, 405),
             )
 
+        elif show_lang:
+            overlay = pygame.Surface((420, 210), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 205))
+            overlay_rect = overlay.get_rect(center=(win_width // 2, win_height // 2))
+            window.blit(overlay, overlay_rect)
+            pygame.draw.rect(window, (255, 215, 0), overlay_rect, 2)
+
+            draw_shadow_text(
+                window,
+                t["lang_title"],
+                font,
+                (255, 215, 0),
+                (120, 90, 0),
+                (win_width // 2, 185),
+            )
+
+            c1 = (100, 255, 100) if current_lang == "en" else (255, 255, 255)
+            c2 = (100, 255, 100) if current_lang == "ru" else (255, 255, 255)
+            draw_shadow_text(
+                window,
+                t["lang_opt1"],
+                small_font,
+                c1,
+                (40, 40, 40),
+                (win_width // 2, 235),
+            )
+            draw_shadow_text(
+                window,
+                t["lang_opt2"],
+                small_font,
+                c2,
+                (40, 40, 40),
+                (win_width // 2, 268),
+            )
+            draw_shadow_text(
+                window,
+                t["lang_close"],
+                small_font,
+                (180, 220, 255),
+                (40, 60, 80),
+                (win_width // 2, 315),
+            )
+
         else:
-            overlay = pygame.Surface((480, 235), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 170))
+            overlay = pygame.Surface((490, 275), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 175))
             overlay_rect = overlay.get_rect(center=(win_width // 2, win_height // 2))
             window.blit(overlay, overlay_rect)
             pygame.draw.rect(window, (255, 215, 0), overlay_rect, 2)
@@ -826,39 +936,48 @@ while game:
                 title_font,
                 (255, 215, 0),
                 (130, 100, 0),
-                (win_width // 2, 190),
+                (win_width // 2, 165),
             )
             draw_shadow_text(
                 window,
-                "Press SPACE to Start",
+                t["start"],
                 font,
                 (255, 255, 255),
                 (100, 100, 100),
-                (win_width // 2, 245),
+                (win_width // 2, 215),
             )
             draw_shadow_text(
                 window,
-                "Press C for Controls",
+                t["controls_btn"],
                 small_font,
                 (180, 220, 255),
                 (40, 60, 80),
-                (win_width // 2, 290),
+                (win_width // 2, 258),
             )
+
             draw_shadow_text(
                 window,
-                f"Press G for Fail Gallery ({unlocked_count} / {total_popups})",
+                t["gallery_btn"].format(unlocked=unlocked_count, total=total_popups),
                 small_font,
                 (255, 215, 130),
                 (60, 45, 20),
-                (win_width // 2, 320),
+                (win_width // 2, 286),
             )
             draw_shadow_text(
                 window,
-                f"Press H for High Scores (Best: {records_data.get('high_score', 0)})",
+                t["records_btn"].format(best=records_data.get("high_score", 0)),
                 small_font,
                 (130, 255, 150),
                 (30, 70, 35),
-                (win_width // 2, 335)
+                (win_width // 2, 314),
+            )
+            draw_shadow_text(
+                window,
+                t["lang_btn"],
+                small_font,
+                (255, 180, 255),
+                (70, 30, 70),
+                (win_width // 2, 342),
             )
 
     elif paused:
@@ -873,7 +992,7 @@ while game:
 
         draw_shadow_text(
             window,
-            "SCARED?",
+            t["paused_title"],
             title_font,
             (255, 215, 0),
             (130, 100, 0),
@@ -881,7 +1000,7 @@ while game:
         )
         draw_shadow_text(
             window,
-            "Press SPACE to FUCK HIM UP",
+            t["paused_sub"],
             font,
             (255, 255, 255),
             (100, 100, 100),
@@ -903,7 +1022,7 @@ while game:
 
         draw_shadow_text(
             window,
-            "CHOOSE AN UPGRADE\n(Press 1, 2, or 3)",
+            t["draft_title"],
             font,
             (255, 215, 0),
             (120, 90, 0),
@@ -918,7 +1037,6 @@ while game:
             is_picked = idx == picked_card_idx
             is_dimmed = picked_card_idx != -1 and not is_picked
 
-            # Pop the chosen card outward by 12px and shift it up slightly
             grow = 12 if is_picked else 0
             cw = card_w + grow
             ch = card_h + grow
@@ -933,15 +1051,45 @@ while game:
             pygame.draw.rect(window, bg_color, (cx, cy, cw, ch))
             pygame.draw.rect(window, border_color, (cx, cy, cw, ch), border_w)
 
-            top_badge = "PICKED!" if is_picked else f"[{idx + 1}]"
+            top_badge = t["picked"] if is_picked else f"[{idx + 1}]"
             badge_color = (100, 255, 100) if is_picked else (0, 255, 255)
+            c_title, c_desc = get_card_text(current_lang, card["id"], card["val"])
+            tier_label = t["tiers"][card["tier"]]
 
-            draw_shadow_text(window, top_badge, font, badge_color, (0, 80, 80), (cx + cw // 2, cy + 32))
-            draw_shadow_text(window, card["title"], small_font, style["color"], style["shadow"], (cx + cw // 2, cy + 95))
-            draw_shadow_text(window, card["desc"], small_font, (255, 255, 255), (60, 60, 60), (cx + cw // 2, cy + 148))
-            draw_shadow_text(window, style["label"], small_font, style["color"], style["shadow"], (cx + cw // 2, cy + 212), offset=1)
+            draw_shadow_text(
+                window,
+                top_badge,
+                font,
+                badge_color,
+                (0, 80, 80),
+                (cx + cw // 2, cy + 32),
+            )
+            draw_shadow_text(
+                window,
+                c_title,
+                small_font,
+                style["color"],
+                style["shadow"],
+                (cx + cw // 2, cy + 95),
+            )
+            draw_shadow_text(
+                window,
+                c_desc,
+                small_font,
+                (255, 255, 255),
+                (60, 60, 60),
+                (cx + cw // 2, cy + 148),
+            )
+            draw_shadow_text(
+                window,
+                tier_label,
+                small_font,
+                style["color"],
+                style["shadow"],
+                (cx + cw // 2, cy + 212),
+                offset=1,
+            )
 
-            # Darken the two unpicked cards so the viewer's eye locks straight onto the choice
             if is_dimmed:
                 dim = pygame.Surface((cw, ch), pygame.SRCALPHA)
                 dim.fill((0, 0, 0, 135))
@@ -1080,16 +1228,26 @@ while game:
 
         # HUD: Score on left, Lives on right
         draw_shadow_text(
-            window, f"Score: {Pscore1}", font, (255, 255, 255), (120, 120, 120), (75, 25)
+            window,
+            t["score"].format(score=Pscore1),
+            font,
+            (255, 255, 255),
+            (120, 120, 120),
+            (75, 25),
         )
         life_color = (255, 60, 60) if lives <= 3 else (100, 255, 100)
         draw_shadow_text(
-            window, f"Lives: {lives}", font, life_color, (80, 30, 30), (win_width - 75, 25)
+            window,
+            t["lives"].format(lives=lives),
+            font,
+            life_color,
+            (80, 30, 30),
+            (win_width - 75, 25),
         )
         if shield_charges > 0:
             draw_shadow_text(
                 window,
-                f"Shields: {shield_charges}",
+                t["shields"].format(shields=shield_charges),
                 small_font,
                 (0, 255, 255),
                 (0, 80, 90),
@@ -1163,15 +1321,14 @@ while game:
                 if Pscore1 > records_data.get("high_score", 0):
                     records_data["high_score"] = Pscore1
                     new_high_score = True
-                    # Save the sorted build from your new #1 run!
                     sorted_items = sorted(
                         collected_upgrades.items(),
-                        key=lambda x: TIER_RANK[x[0][1]],
+                        key=lambda x: TIER_RANK[x[0][2]],
                         reverse=True,
                     )
                     records_data["best_build"] = [
-                        {"title": title, "tier": tier, "count": count}
-                        for (title, tier), count in sorted_items
+                        {"id": cid, "val": cval, "tier": tier, "count": count}
+                        for (cid, cval, tier), count in sorted_items
                     ]
 
                 if best_max_volley > records_data.get("best_volley", 0):
@@ -1181,31 +1338,6 @@ while game:
                 if new_high_score or new_best_volley:
                     save_records()
 
-                draw_shadow_text(
-                    window,
-                    f"GAME OVER! Final Score: {Pscore1}",
-                    font,
-                    (255, 50, 50),
-                    (130, 0, 0),
-                    (win_width // 2, 105),
-                )
-                draw_shadow_text(
-                    window,
-                    f"Best Max-Speed Volley: {best_max_volley}",
-                    font,
-                    (255, 215, 0),
-                    (120, 90, 0),
-                    (win_width // 2, 130),
-                )
-                draw_shadow_text(
-                    window,
-                    "Press SPACE to FUCK HIS ASS Again",
-                    font,
-                    (255, 255, 255),
-                    (120, 120, 120),
-                    (win_width // 2, 145),
-                )
-                draw_upgrade_list(y_start=205, show_box=False)
                 BallsInYoJaws.rect.x = -50
                 BallsInYoJaws.rect.y = -50
                 crit_magnet_pull = 0.0
@@ -1251,12 +1383,9 @@ while game:
             )  # Smoothly fades out when max_speed_bounces hits 0!
 
         if volley_alpha > 0 and display_volley > 0:
-            label_surf = font.render(
-                f"MAX SPEED VOLLEY: {display_volley}", True, (255, 215, 0)
-            )
-            shadow_surf = font.render(
-                f"MAX SPEED VOLLEY: {display_volley}", True, (100, 60, 0)
-            )
+            volley_str = t["max_volley"].format(volley=display_volley)
+            label_surf = font.render(volley_str, True, (255, 215, 0))
+            shadow_surf = font.render(volley_str, True, (100, 60, 0))
 
             label_surf.set_alpha(int(volley_alpha))
             shadow_surf.set_alpha(int(volley_alpha))
@@ -1353,7 +1482,6 @@ while game:
                 )
 
     else:
-        # Clean Game Over screen with dark background overlay
         window.blit(background, (0, 0))
         Pong1.reset(window, crit_h=crit_height)
         Pong2.reset(window)
@@ -1362,10 +1490,9 @@ while game:
         overlay.fill((0, 0, 0, 180))
         window.blit(overlay, (0, 0))
 
-        # Spaced out cleanly for normal 'font' size (35px apart so nothing overlaps!)
         draw_shadow_text(
             window,
-            f"GAME OVER! Final Score: {Pscore1}",
+            t["game_over"].format(score=Pscore1),
             font,
             (255, 50, 50),
             (130, 0, 0),
@@ -1373,7 +1500,7 @@ while game:
         )
         draw_shadow_text(
             window,
-            f"Best Max-Speed Volley: {best_max_volley}",
+            t["best_volley"].format(volley=best_max_volley),
             font,
             (255, 215, 0),
             (120, 90, 0),
@@ -1381,7 +1508,7 @@ while game:
         )
         draw_shadow_text(
             window,
-            "Press SPACE to Play Again",
+            t["play_again"],
             font,
             (255, 255, 255),
             (120, 120, 120),
@@ -1398,7 +1525,7 @@ while game:
     if not menu and keys[pygame.K_r]:
         if r_hold_start is None:
             r_hold_start = pygame.time.get_ticks()
-            rsound.play()  # Start playing the 1.8s charge-up sound
+            rsound.play()
 
         held_ms = pygame.time.get_ticks() - r_hold_start
         progress = min(1.0, held_ms / 1800.0)
@@ -1415,7 +1542,7 @@ while game:
 
         draw_shadow_text(
             window,
-            "RESTARTING...",
+            t["restarting"],
             font,
             (255, 255, 255),
             (100, 100, 100),
@@ -1426,7 +1553,7 @@ while game:
             reset_to_menu()
     else:
         if r_hold_start is not None:
-            rsound.stop()  # Cut off the charge sound if R is released early
+            rsound.stop()
             r_hold_start = None
 
     if keys[controls["skip"]]:
@@ -1436,7 +1563,7 @@ while game:
         held_n = pygame.time.get_ticks() - n_hold_start
         if held_n >= 350:
             if not flush_playing:
-                flush_sound.play()  # Starts playing the toilet flush once past quick-tap threshold!
+                flush_sound.play()
                 flush_playing = True
 
             n_prog = min(1.0, (held_n - 350) / 1150.0)
@@ -1455,7 +1582,7 @@ while game:
             )
             draw_shadow_text(
                 window,
-                "FLUSHING PLAYLIST...",
+                t["flushing"],
                 small_font,
                 (0, 255, 255),
                 (20, 60, 60),
@@ -1471,7 +1598,7 @@ while game:
                 n_hold_start = pygame.time.get_ticks() + 999999
     else:
         if flush_playing:
-            flush_sound.stop()  # Cuts off the toilet flush immediately if N is released early!
+            flush_sound.stop()
             flush_playing = False
         n_hold_start = None
 
@@ -1482,11 +1609,19 @@ while game:
         v_bar_y = win_height - 42
 
         pygame.draw.rect(window, (40, 40, 40), (v_bar_x, v_bar_y, v_bar_w, v_bar_h))
-        pygame.draw.rect(window, (255, 215, 0), (v_bar_x, v_bar_y, int(v_bar_w * (max_music_vol / 0.50)), v_bar_h))
-        pygame.draw.rect(window, (255, 255, 255), (v_bar_x, v_bar_y, v_bar_w, v_bar_h), 1)
+        pygame.draw.rect(
+            window,
+            (255, 215, 0),
+            (v_bar_x, v_bar_y, int(v_bar_w * (max_music_vol / 0.50)), v_bar_h),
+        )
+        pygame.draw.rect(
+            window, (255, 255, 255), (v_bar_x, v_bar_y, v_bar_w, v_bar_h), 1
+        )
+        v_down_name = pygame.key.name(controls["vol_down"]).upper()
+        v_up_name = pygame.key.name(controls["vol_up"]).upper()
         draw_shadow_text(
             window,
-            f"Music Volume: {vol_pct}% (Q / E)",
+            t["vol_hud"].format(pct=vol_pct, down=v_down_name, up=v_up_name),
             small_font,
             (255, 215, 0),
             (60, 45, 0),
@@ -1495,9 +1630,9 @@ while game:
         )
 
     if music_state == "playing":
-        np_text = f"Now playing: {current_song_name}"
+        np_text = t["now_playing"].format(song=current_song_name)
     else:
-        np_text = "Now playing: *switching cassette...*"
+        np_text = t["switching"]
 
     draw_shadow_text(
         window,
@@ -1511,3 +1646,4 @@ while game:
 
     pygame.display.update()
     clock.tick(FPS)
+    
