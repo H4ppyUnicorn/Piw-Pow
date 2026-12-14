@@ -473,8 +473,10 @@ def draw_upgrade_list(y_start=120, show_box=True):
             offset=1,
         )
 
+
 preloaded_track = None
 is_loading_song = False
+
 
 def preload_song_worker(pick_idx):
     global preloaded_track, is_loading_song
@@ -482,19 +484,20 @@ def preload_song_worker(pick_idx):
     preloaded_track = (pick_idx, clear_snd, muf_snd, title)
     is_loading_song = False
 
+
 def start_next_song_preload():
     global is_loading_song, preloaded_track  # noqa: PLW0602
     if is_loading_song or preloaded_track is not None:
         return
     pool = (
-        [i for i in range(len(SONGS)) if i != last_song_idx]
-        if len(SONGS) > 1
-        else [0]
+        [i for i in range(len(SONGS)) if i != last_song_idx] if len(SONGS) > 1 else [0]
     )
     weights = [10 if SONGS[i][1] not in seen_songs else 1 for i in pool]
     pick = random.choices(pool, weights=weights, k=1)[0]
     is_loading_song = True
     threading.Thread(target=preload_song_worker, args=(pick,), daemon=True).start()
+
+
 start_next_song_preload()
 
 while game:
@@ -1235,10 +1238,11 @@ while game:
                     badge_pos = (popup_rect.centerx, popup_rect.top - 18)
                     window.blit(
                         badge_shadow,
-                        badge_shadow.get_rect(center=(badge_pos[0] + 2, badge_pos[1] + 2)),
+                        badge_shadow.get_rect(
+                            center=(badge_pos[0] + 2, badge_pos[1] + 2)
+                        ),
                     )
                     window.blit(badge_surf, badge_surf.get_rect(center=badge_pos))
-
 
         Pong1.update_l(win_height, controls)
         Pong2.update_ai(
