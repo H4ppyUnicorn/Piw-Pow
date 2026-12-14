@@ -225,8 +225,11 @@ def save_popups():
 
 
 popup_files = sorted(
-    os.path.basename(f) for f in glob.glob(os.path.join("popups", "popup_*.*"))
+    os.path.basename(f)
+    for f in glob.glob(os.path.join("popups", "*.*"))
+    if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"))
 )
+
 popup_cache = {}
 
 
@@ -752,8 +755,7 @@ while game:
                             (15, 80, 15),
                             (win_width // 2, 108),
                         )
-                    clean_name = fname.removeprefix("popup_")
-                    label = f"#{gallery_index + 1}: {clean_name}"
+                    label = f"#{gallery_index + 1}: {fname}"
                     label_color = (255, 255, 255)
                 else:
                     lock_box = pygame.Surface((260, 200), pygame.SRCALPHA)
