@@ -4,11 +4,12 @@ import math
 import os
 import random
 import sys
+import threading
 
 import pygame
 
 from lang import TEXTS, get_card_text
-from playlist_data import load_playlist
+from playlist_data import SONGS, load_song_pair
 from sprites import GameSprite, Player, draw_shadow_text
 from upgrades import TIER_RANK, TIER_STYLES, UPGRADE_POOL, roll_draft_cards
 
@@ -25,8 +26,22 @@ background = pygame.transform.scale(
     pygame.image.load(os.path.join("sprites", "pongreal.png")), (win_width, win_height)
 )
 pygame.mixer.init()
+
+
 def load_sfx(filename):
     return pygame.mixer.Sound(os.path.join("sfx", filename))
+
+
+def load_json(path, default):
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, ValueError):
+            pass
+    return default
+
+
 pygame.mixer.set_reserved(3)
 cas_insert = load_sfx("casins.ogg")
 cas_eject = load_sfx("casej.ogg")
@@ -34,8 +49,6 @@ skip_sound = load_sfx("CRocket.ogg")
 cas_insert.set_volume(0.3)
 cas_eject.set_volume(0.3)
 skip_sound.set_volume(0.3)
-
-playlist = load_playlist()
 
 recent_songs = []
 current_song_name = ""
@@ -90,7 +103,6 @@ BallsInYoJaws = GameSprite("Balls.png", 250, 200, 40, 40, 30)
 
 dx = 3
 dy = 3
-ballspeed = -1
 
 particles = []
 ball_trail = []
@@ -151,7 +163,9 @@ def reset_to_menu():
         next_draft_score, \
         build_page, \
         picked_card_idx, \
-        pick_anim_until
+        pick_anim_until, \
+        new_high_score, \
+        new_best_volley
     global crit_height, dash_cd_ms, dash_bonus_mult, bot_react_x
     Pscore1 = 0
     lives = 10
@@ -162,6 +176,8 @@ def reset_to_menu():
     drafting = False
     menu = True
     r_hold_start = None
+    new_high_score = False
+    new_best_volley = False
     crit_height = 80
     dash_cd_ms = 1200
     dash_bonus_mult = 0.10
@@ -190,38 +206,54 @@ def reset_to_menu():
 
 
 SEEN_FILE = "seen_popups.json"
-
-if os.path.exists(SEEN_FILE):
-    try:
-        with open(SEEN_FILE, "r", encoding="utf-8") as f:
-            seen_popups = set(json.load(f))
-    except (json.JSONDecodeError, ValueError):
-        seen_popups = set()
+raw_popups = load_json(SEEN_FILE, {"seen": [], "new": []})
+if isinstance(raw_popups, dict):
+    seen_popups = set(raw_popups.get("seen", []))
+    new_popups = set(raw_popups.get("new", []))
 else:
-    seen_popups = set()
+    seen_popups = set(raw_popups)
+    new_popups = set()
 
-popup_images = []
-for file in glob.glob(os.path.join("popups", "popup_*.*")):
-    img = pygame.image.load(file).convert_alpha()
-    w, h = img.get_size()
-    ratio = min(420 / w, 320 / h)
-    new_size = (int(w * ratio), int(h * ratio))
-    popup_images.append((os.path.basename(file), pygame.transform.scale(img, new_size)))
+
+def save_popups():
+    with open(SEEN_FILE, "w", encoding="utf-8") as f:
+        json.dump(
+            {"seen": list(seen_popups), "new": list(new_popups)},
+            f,
+            indent=2,
+        )
+
+
+popup_files = sorted(
+    os.path.basename(f) for f in glob.glob(os.path.join("popups", "popup_*.*"))
+)
+popup_cache = {}
+
+
+def mark_current_popup_seen():
+    if popup_files and popup_files[gallery_index] in new_popups:
+        new_popups.discard(popup_files[gallery_index])
+        save_popups()
+
+
+def get_popup_surface(fname):
+    if fname not in popup_cache:
+        full_path = os.path.join("popups", fname)
+        img = pygame.image.load(full_path)
+        w, h = img.get_size()
+        ratio = min(420 / w, 320 / h)
+        new_size = (int(w * ratio), int(h * ratio))
+        popup_cache[fname] = pygame.transform.scale(img, new_size)
+    return popup_cache[fname]
+
 
 active_popup = None
 popup_start = 0
-last_popup = None
+last_popup_name = None
+active_popup_is_new = False
 
 SONGS_FILE = "seen_songs.json"
-
-if os.path.exists(SONGS_FILE):
-    try:
-        with open(SONGS_FILE, "r", encoding="utf-8") as f:
-            seen_songs = set(json.load(f))
-    except (json.JSONDecodeError, ValueError):
-        seen_songs = set()
-else:
-    seen_songs = set()
+seen_songs = set(load_json(SONGS_FILE, []))
 
 
 def save_seen_songs():
@@ -237,15 +269,9 @@ flush_playing = False
 last_song_idx = None
 
 SCORES_FILE = "highscores.json"
-
-if os.path.exists(SCORES_FILE):
-    try:
-        with open(SCORES_FILE, "r", encoding="utf-8") as f:
-            records_data = json.load(f)
-    except (json.JSONDecodeError, ValueError):
-        records_data = {"high_score": 0, "best_volley": 0, "best_build": []}
-else:
-    records_data = {"high_score": 0, "best_volley": 0, "best_build": []}
+records_data = load_json(
+    SCORES_FILE, {"high_score": 0, "best_volley": 0, "best_build": []}
+)
 
 
 def save_records():
@@ -267,16 +293,12 @@ DEFAULT_CONTROLS = {
     "vol_up": pygame.K_e,
 }
 
-if os.path.exists(CONTROLS_FILE):
-    try:
-        with open(CONTROLS_FILE, "r", encoding="utf-8") as f:
-            controls = json.load(f)
-        for k, v in DEFAULT_CONTROLS.items():
-            controls.setdefault(k, v)
-    except (json.JSONDecodeError, ValueError):
-        controls = DEFAULT_CONTROLS.copy()
-else:
-    controls = DEFAULT_CONTROLS.copy()
+loaded_controls = load_json(CONTROLS_FILE, {})
+controls = DEFAULT_CONTROLS.copy()
+if isinstance(loaded_controls, dict):
+    for k in DEFAULT_CONTROLS:
+        if k in loaded_controls:
+            controls[k] = loaded_controls[k]
 
 
 def save_controls():
@@ -287,14 +309,10 @@ def save_controls():
 rebinding_action = None
 
 SETTINGS_FILE = "settings.json"
-if os.path.exists(SETTINGS_FILE):
-    try:
-        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-            current_lang = json.load(f).get("lang", "en")
-    except (json.JSONDecodeError, ValueError):
-        current_lang = "en"
-else:
-    current_lang = "en"
+loaded_settings = load_json(SETTINGS_FILE, {})
+current_lang = (
+    loaded_settings.get("lang", "en") if isinstance(loaded_settings, dict) else "en"
+)
 
 
 def save_lang():
@@ -326,6 +344,22 @@ collected_upgrades = {}
 build_page = 0
 
 
+def check_and_trigger_draft():
+    global next_draft_score, draft_choices, drafting
+    if Pscore1 >= next_draft_score:
+        next_draft_score += 3
+        available_cards = [
+            c
+            for c in UPGRADE_POOL
+            if not (c["id"] == "crit_zone" and crit_height >= 140)
+            and not (c["id"] == "dash_cd" and dash_cd_ms <= 400)
+            and not (c["id"] == "bot_nerf" and bot_react_x >= win_width - 230)
+            and not (c["id"] == "crit_magnet" and crit_magnet_pull > 0)
+        ]
+        draft_choices = roll_draft_cards(available_cards, 3)
+        drafting = True
+
+
 def apply_upgrade(card):
     global lives, crit_height, dash_cd_ms, dash_bonus_mult, bot_react_x
     global crit_magnet_pull, shield_charges
@@ -353,15 +387,18 @@ def apply_upgrade(card):
         score_rew = val
         life_rew = 1 if val == 2 else (2 if val == 3 else 3)
         sprite_name = "BonusBall2.png" if len(bonus_balls) >= 1 else "BonusBall.png"
-        new_ball = GameSprite(sprite_name, win_width // 2 - 19, win_height // 2 - 19, 38, 38, 30)
-        bonus_balls.append({
-            "sprite": new_ball,
-            "dx": random.choice([-4, 4]),
-            "dy": random.choice([-4, -3, 3, 4]),
-            "score_reward": score_rew,
-            "life_reward": life_rew,
-        })
-
+        new_ball = GameSprite(
+            sprite_name, win_width // 2 - 19, win_height // 2 - 19, 38, 38, 30
+        )
+        bonus_balls.append(
+            {
+                "sprite": new_ball,
+                "dx": random.choice([-4, 4]),
+                "dy": random.choice([-4, -3, 3, 4]),
+                "score_reward": score_rew,
+                "life_reward": life_rew,
+            }
+        )
     elif card_id == "crit_magnet":
         crit_magnet_pull += val
     elif card_id == "shield":
@@ -436,39 +473,57 @@ def draw_upgrade_list(y_start=120, show_box=True):
             offset=1,
         )
 
+preloaded_track = None
+is_loading_song = False
+
+def preload_song_worker(pick_idx):
+    global preloaded_track, is_loading_song
+    clear_snd, muf_snd, title = load_song_pair(pick_idx)
+    preloaded_track = (pick_idx, clear_snd, muf_snd, title)
+    is_loading_song = False
+
+def start_next_song_preload():
+    global is_loading_song, preloaded_track  # noqa: PLW0602
+    if is_loading_song or preloaded_track is not None:
+        return
+    pool = (
+        [i for i in range(len(SONGS)) if i != last_song_idx]
+        if len(SONGS) > 1
+        else [0]
+    )
+    weights = [10 if SONGS[i][1] not in seen_songs else 1 for i in pool]
+    pick = random.choices(pool, weights=weights, k=1)[0]
+    is_loading_song = True
+    threading.Thread(target=preload_song_worker, args=(pick,), daemon=True).start()
+start_next_song_preload()
 
 while game:
     if music_state == "inserting":
-        if not ch_cassette.get_busy():
-            pool = (
-                [i for i in range(len(playlist)) if i != last_song_idx]
-                if len(playlist) > 1
-                else [0]
-            )
-
-            weights = [10 if playlist[i][2] not in seen_songs else 1 for i in pool]
-            pick = random.choices(pool, weights=weights, k=1)[0]
+        if preloaded_track is None and not is_loading_song:
+            start_next_song_preload()
+        elif not ch_cassette.get_busy() and preloaded_track is not None:
+            pick, clear_snd, muf_snd, current_song_name = preloaded_track
+            preloaded_track = None
             last_song_idx = pick
 
-            clear_snd, muf_snd, current_song_name = playlist[pick]
             seen_songs.add(current_song_name)
-
-            all_titles = {track[2] for track in playlist}
+            all_titles = {track[1] for track in SONGS}
             if all_titles.issubset(seen_songs):
                 seen_songs.clear()
                 seen_songs.add(current_song_name)
-
             save_seen_songs()
 
             ch_clear.play(clear_snd, loops=0)
             ch_muffled.play(muf_snd, loops=0)
             music_state = "playing"
+            start_next_song_preload()
 
     elif music_state == "playing":
         if not ch_clear.get_busy():
             current_song_name = ""
             ch_cassette.play(cas_eject, maxtime=1000)
             music_state = "ejecting"
+            start_next_song_preload()
 
     elif music_state == "ejecting":
         if not ch_cassette.get_busy():
@@ -551,6 +606,8 @@ while game:
                     and not show_records
                     and not show_lang
                 ):
+                    if show_gallery:
+                        mark_current_popup_seen()
                     show_gallery = not show_gallery
                     gallery_index = 0
                 elif (
@@ -579,13 +636,31 @@ while game:
                     elif e.key == pygame.K_ESCAPE:
                         show_lang = False
                 elif (show_gallery or show_records) and e.key == pygame.K_ESCAPE:
+                    if show_gallery:
+                        mark_current_popup_seen()
                     show_gallery = False
                     show_records = False
-                elif show_gallery and popup_images:
+                elif show_gallery and popup_files:
                     if e.key in (pygame.K_LEFT, pygame.K_a):
-                        gallery_index = (gallery_index - 1) % len(popup_images)
+                        mark_current_popup_seen()
+                        gallery_index = (gallery_index - 1) % len(popup_files)
                     elif e.key in (pygame.K_RIGHT, pygame.K_d):
-                        gallery_index = (gallery_index + 1) % len(popup_images)
+                        mark_current_popup_seen()
+                        gallery_index = (gallery_index + 1) % len(popup_files)
+                    elif e.key in (pygame.K_DOWN, pygame.K_s) and new_popups:
+                        mark_current_popup_seen()
+                        for step in range(1, len(popup_files) + 1):
+                            cand = (gallery_index + step) % len(popup_files)
+                            if popup_files[cand] in new_popups:
+                                gallery_index = cand
+                                break
+                    elif e.key in (pygame.K_UP, pygame.K_w) and new_popups:
+                        mark_current_popup_seen()
+                        for step in range(1, len(popup_files) + 1):
+                            cand = (gallery_index - step) % len(popup_files)
+                            if popup_files[cand] in new_popups:
+                                gallery_index = cand
+                                break
                 elif (
                     not show_controls
                     and not show_gallery
@@ -618,7 +693,6 @@ while game:
                     paused = not paused
                 elif not paused and e.key == controls["dash"]:
                     Pong1.trigger_dash(dash_cd_ms, dsound)
-
                 elif pygame.key.get_pressed()[pygame.K_TAB]:
                     if e.key in (pygame.K_LEFT, pygame.K_a):
                         build_page -= 1
@@ -632,15 +706,15 @@ while game:
                 elif e.key in (pygame.K_SPACE, pygame.K_RETURN):
                     reset_to_menu()
 
-        t = TEXTS[current_lang]
+    t = TEXTS[current_lang]
 
     if menu:
         window.blit(background, (0, 0))
         Pong1.reset(window, crit_h=crit_height)
         Pong2.reset(window)
 
-        total_popups = len(popup_images)
-        unlocked_count = sum(1 for fname, _ in popup_images if fname in seen_popups)
+        total_popups = len(popup_files)
+        unlocked_count = sum(1 for fname in popup_files if fname in seen_popups)
 
         if show_gallery:
             overlay = pygame.Surface((560, 410), pygame.SRCALPHA)
@@ -659,12 +733,22 @@ while game:
             )
 
             if total_popups > 0:
-                fname, surf = popup_images[gallery_index]
+                fname = popup_files[gallery_index]
                 is_unlocked = fname in seen_popups
 
                 if is_unlocked:
+                    surf = get_popup_surface(fname)
                     img_rect = surf.get_rect(center=(win_width // 2, 250))
                     window.blit(surf, img_rect)
+                    if fname in new_popups:
+                        draw_shadow_text(
+                            window,
+                            t["gallery_new_badge"],
+                            font,
+                            (100, 255, 100),
+                            (15, 80, 15),
+                            (win_width // 2, 108),
+                        )
                     clean_name = fname.removeprefix("popup_")
                     label = f"#{gallery_index + 1}: {clean_name}"
                     label_color = (255, 255, 255)
@@ -703,9 +787,15 @@ while game:
                     (win_width // 2, 245),
                 )
 
+            nav_text = (
+                t["gallery_nav_new"].format(count=len(new_popups))
+                if new_popups
+                else t["gallery_nav"]
+            )
+
             draw_shadow_text(
                 window,
-                t["gallery_nav"],
+                nav_text,
                 small_font,
                 (180, 220, 255),
                 (40, 60, 80),
@@ -926,12 +1016,18 @@ while game:
                 (win_width // 2, 258),
             )
 
+            gallery_label = t["gallery_btn"].format(
+                unlocked=unlocked_count, total=total_popups
+            )
+            if new_popups:
+                gallery_label += t["gallery_new_suffix"].format(count=len(new_popups))
+
             draw_shadow_text(
                 window,
-                t["gallery_btn"].format(unlocked=unlocked_count, total=total_popups),
+                gallery_label,
                 small_font,
-                (255, 215, 130),
-                (60, 45, 20),
+                (100, 255, 100) if new_popups else (255, 215, 130),
+                (20, 60, 20) if new_popups else (60, 45, 20),
                 (win_width // 2, 286),
             )
             draw_shadow_text(
@@ -1085,7 +1181,7 @@ while game:
                 dim.fill((0, 0, 0, 135))
                 window.blit(dim, (cx, cy))
 
-    elif finish != True:
+    elif not finish:
         window.blit(background, (0, 0))
         if shield_charges > 0:
             pulse = int(math.sin(pygame.time.get_ticks() * 0.008) * 25)
@@ -1117,6 +1213,33 @@ while game:
                 popup_rect = temp_img.get_rect(center=(win_width // 2, win_height // 2))
                 window.blit(temp_img, popup_rect)
 
+                if active_popup_is_new:
+                    # 1. Fading green border around the popup
+                    border_surf = pygame.Surface(popup_rect.size, pygame.SRCALPHA)
+                    pygame.draw.rect(
+                        border_surf,
+                        (100, 255, 100, min(255, alpha + 45)),
+                        border_surf.get_rect(),
+                        4,
+                    )
+                    window.blit(border_surf, popup_rect.topleft)
+
+                    # 2. Fading "NEW!" badge above the popup
+                    badge_text = t["gallery_new_badge"]
+                    badge_surf = font.render(badge_text, True, (100, 255, 100))
+                    badge_shadow = font.render(badge_text, True, (15, 80, 15))
+                    badge_alpha = min(255, alpha + 55)
+                    badge_surf.set_alpha(badge_alpha)
+                    badge_shadow.set_alpha(badge_alpha)
+
+                    badge_pos = (popup_rect.centerx, popup_rect.top - 18)
+                    window.blit(
+                        badge_shadow,
+                        badge_shadow.get_rect(center=(badge_pos[0] + 2, badge_pos[1] + 2)),
+                    )
+                    window.blit(badge_surf, badge_surf.get_rect(center=badge_pos))
+
+
         Pong1.update_l(win_height, controls)
         Pong2.update_ai(
             BallsInYoJaws,
@@ -1127,7 +1250,6 @@ while game:
             dsound,
             bonus_balls,
         )
-
 
         BallsInYoJaws.rect.x += dx
         BallsInYoJaws.rect.y += dy
@@ -1169,7 +1291,6 @@ while game:
                 best_max_volley = max(best_max_volley, max_speed_bounces)
                 idx = min(5, max_speed_bounces - 1)
                 tscrit_sounds[idx].play()
-
             else:
                 if is_crit:
                     csound.play()
@@ -1197,7 +1318,6 @@ while game:
                 best_max_volley = max(best_max_volley, max_speed_bounces)
                 idx = min(5, max_speed_bounces - 1)
                 tscrit_sounds[idx].play()
-
             else:
                 if is_crit:
                     csound.play()
@@ -1261,24 +1381,24 @@ while game:
             else:
                 last_sad.play()
             boo_sound.play()
-            if popup_images:
+            if popup_files:
                 pool = (
-                    [item for item in popup_images if item[1] != last_popup]
-                    if len(popup_images) > 1
-                    else popup_images
+                    [fname for fname in popup_files if fname != last_popup_name]
+                    if len(popup_files) > 1
+                    else popup_files
                 )
+                weights = [10 if fname not in seen_popups else 1 for fname in pool]
+                picked_name = random.choices(pool, weights=weights, k=1)[0]
 
-                weights = [10 if fname not in seen_popups else 1 for fname, _ in pool]
-                picked_name, picked_img = random.choices(pool, weights=weights, k=1)[0]
-
-                last_popup = picked_img
-                active_popup = picked_img
+                last_popup_name = picked_name
+                active_popup = get_popup_surface(picked_name)
                 popup_start = pygame.time.get_ticks()
+                active_popup_is_new = picked_name not in seen_popups
 
-                if picked_name not in seen_popups:
+                if active_popup_is_new:
                     seen_popups.add(picked_name)
-                    with open(SEEN_FILE, "w", encoding="utf-8") as f:
-                        json.dump(list(seen_popups), f, indent=2)
+                    new_popups.add(picked_name)
+                    save_popups()
 
             if shield_charges > 0:
                 shield_charges -= 1
@@ -1337,19 +1457,7 @@ while game:
             ball_trail.clear()
             max_speed_bounces = 0
 
-            if Pscore1 >= next_draft_score:
-                next_draft_score += 3
-                available_cards = [
-                    c
-                    for c in UPGRADE_POOL
-                    if not (c["id"] == "crit_zone" and crit_height >= 140)
-                    and not (c["id"] == "dash_cd" and dash_cd_ms <= 400)
-                    and not (c["id"] == "bot_nerf" and bot_react_x >= win_width - 230)
-                    and not (c["id"] == "crit_magnet" and crit_magnet_pull > 0)
-                ]
-
-                draft_choices = roll_draft_cards(available_cards, 3)
-                drafting = True
+            check_and_trigger_draft()
 
         target_alpha = (
             min(220, 35 + max_speed_bounces * 31) if max_speed_bounces > 0 else 0
@@ -1427,23 +1535,9 @@ while game:
                 cheer_sound.play()
                 spawn_crit_particles(win_width - 30, b_sprite.rect.centery)
 
-                if Pscore1 >= next_draft_score:
-                    next_draft_score += 3
-                    available_cards = [
-                        c
-                        for c in UPGRADE_POOL
-                        if not (c["id"] == "crit_zone" and crit_height >= 140)
-                        and not (c["id"] == "dash_cd" and dash_cd_ms <= 400)
-                        and not (
-                            c["id"] == "bot_nerf" and bot_react_x >= win_width - 230
-                        )
-                        and not (c["id"] == "crit_magnet" and crit_magnet_pull > 0)
-                    ]
-                    draft_choices = roll_draft_cards(available_cards, 3)
-                    drafting = True
+                check_and_trigger_draft()
             else:
                 b_sprite.reset(window)
-
 
         for p in particles[:]:
             p["x"] += p["vx"]
@@ -1584,7 +1678,6 @@ while game:
     if keys[controls["vol_up"]]:
         max_music_vol = min(0.50, max_music_vol + vol_step)
         vol_hud_until = pygame.time.get_ticks() + 1200
-
 
     if pygame.time.get_ticks() < vol_hud_until:
         vol_pct = int((max_music_vol / 0.50) * 100)

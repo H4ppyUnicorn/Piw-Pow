@@ -5,7 +5,9 @@ import random
 import pygame
 
 
-def draw_shadow_text(window, text, font_obj, color, shadow_color, center_pos, offset=2, line_spacing=5):
+def draw_shadow_text(
+    window, text, font_obj, color, shadow_color, center_pos, offset=2, line_spacing=5
+):
     lines = text.split("\n")
     line_height = font_obj.get_height() + line_spacing
     total_height = line_height * len(lines) - line_spacing
@@ -39,7 +41,17 @@ class GameSprite(pygame.sprite.Sprite):
 
 
 class Player(GameSprite):
-    def __init__(self, player_image, player_x, player_y, size_x, size_y, player_speed, net_offset=18, net_width=60):
+    def __init__(
+        self,
+        player_image,
+        player_x,
+        player_y,
+        size_x,
+        size_y,
+        player_speed,
+        net_offset=18,
+        net_width=60,
+    ):
         super().__init__(player_image, player_x, player_y, size_x, size_y, player_speed)
         self.base_speed = player_speed
         self.dash_until = 0
@@ -70,12 +82,15 @@ class Player(GameSprite):
         if (keys[controls["up"]] or keys[pygame.K_UP]) and self.rect.y > -10:
             self.rect.y -= current_speed
             self.vy = -1
-        if (keys[controls["down"]] or keys[pygame.K_DOWN]) and self.rect.y < win_height - 100:
+        if (
+            keys[controls["down"]] or keys[pygame.K_DOWN]
+        ) and self.rect.y < win_height - 100:
             self.rect.y += current_speed
             self.vy = 1
 
-
-    def update_ai(self, ball, dx, bot_react_x, win_width, win_height, dash_sound, bonus_balls=None):
+    def update_ai(
+        self, ball, dx, bot_react_x, win_width, win_height, dash_sound, bonus_balls=None
+    ):
         now = pygame.time.get_ticks()
         self.vy = 0
 
@@ -101,7 +116,8 @@ class Player(GameSprite):
                 target_ball.rect.x > win_width - 150
                 and abs(distance) < 40
                 and now > self.feint_until + 600
-            ) and random.random() < 0.45:
+                and random.random() < 0.45
+            ):
                 self.feint_until = now + 120
                 self.feint_dir = random.choice([-1, 1])
 
@@ -114,7 +130,9 @@ class Player(GameSprite):
                     self.vy = 1
                 return
 
-            if (abs(distance) > 75 or abs(target_dx) >= 12) and now > self.dash_cooldown_until:
+            if (
+                abs(distance) > 75 or abs(target_dx) >= 12
+            ) and now > self.dash_cooldown_until:
                 self.dash_until = now + 450
                 self.dash_cooldown_until = now + 1600
                 dash_sound.play()
@@ -134,7 +152,6 @@ class Player(GameSprite):
                 self.rect.y += self.base_speed * 0.9
                 self.vy = 1
 
-
     def reset(self, window, ball_speed=0, crit_h=80):
         now = pygame.time.get_ticks()
         pad = 4
@@ -143,11 +160,14 @@ class Player(GameSprite):
         )
         combined_img.blit(self.image, (pad, pad))
 
-        crit_zone = pygame.Surface((60, crit_h), pygame.SRCALPHA)
+        crit_zone = pygame.Surface((self.net_width, crit_h), pygame.SRCALPHA)
         crit_zone.fill((255, 215, 0, 70))
         combined_img.blit(crit_zone, (self.net_offset + pad, pad))
         pygame.draw.rect(
-            combined_img, (255, 215, 0), (self.net_offset + pad, pad, 60, crit_h), 2
+            combined_img,
+            (255, 215, 0),
+            (self.net_offset + pad, pad, self.net_width, crit_h),
+            2,
         )
 
         tilt_angle = math.sin(now * 0.009) * 10
@@ -155,8 +175,16 @@ class Player(GameSprite):
         rotated_rect = rotated_img.get_rect(center=self.rect.center)
 
         shake_intensity = max(0, int((ball_speed - 5.5) * 0.75))
-        shake_x = random.randint(-shake_intensity, shake_intensity) if shake_intensity > 0 else 0
-        shake_y = random.randint(-shake_intensity, shake_intensity) if shake_intensity > 0 else 0
+        shake_x = (
+            random.randint(-shake_intensity, shake_intensity)
+            if shake_intensity > 0
+            else 0
+        )
+        shake_y = (
+            random.randint(-shake_intensity, shake_intensity)
+            if shake_intensity > 0
+            else 0
+        )
         draw_pos = (rotated_rect.x + shake_x, rotated_rect.y + shake_y)
 
         if now < self.dash_until:
