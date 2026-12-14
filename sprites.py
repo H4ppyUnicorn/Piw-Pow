@@ -75,7 +75,7 @@ class Player(GameSprite):
             self.vy = 1
 
 
-    def update_ai(self, ball, dx, bot_react_x, win_width, win_height, dash_sound, bonus_ball=None, bdx=0):
+    def update_ai(self, ball, dx, bot_react_x, win_width, win_height, dash_sound, bonus_balls=None):
         now = pygame.time.get_ticks()
         self.vy = 0
 
@@ -84,10 +84,13 @@ class Player(GameSprite):
         if dx > 0 and ball.rect.x > bot_react_x:
             target_ball = ball
             target_dx = dx
-        if bonus_ball is not None and bdx > 0 and bonus_ball.rect.x > bot_react_x:  # noqa: SIM102
-            if target_ball is None or bonus_ball.rect.x > target_ball.rect.x:
-                target_ball = bonus_ball
-                target_dx = bdx
+        if bonus_balls:
+            for b in bonus_balls:
+                b_spr = b["sprite"]
+                if b["dx"] > 0 and b_spr.rect.x > bot_react_x:  # noqa: SIM102
+                    if target_ball is None or b_spr.rect.x > target_ball.rect.x:
+                        target_ball = b_spr
+                        target_dx = b["dx"]
 
         if target_ball is not None:
             aim_y = self.rect.top + 40

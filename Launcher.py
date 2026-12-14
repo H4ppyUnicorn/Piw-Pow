@@ -148,7 +148,6 @@ def reset_to_menu():
         best_max_volley, \
         crit_magnet_pull, \
         shield_charges, \
-        bonus_active, \
         next_draft_score, \
         build_page, \
         picked_card_idx, \
@@ -180,7 +179,7 @@ def reset_to_menu():
     collected_upgrades.clear()
     crit_magnet_pull = 0.0
     shield_charges = 0
-    bonus_active = False
+    bonus_balls.clear()
     max_speed_bounces = 0
     display_volley = 0
     volley_alpha = 0
@@ -318,24 +317,18 @@ dash_bonus_mult = 0.10
 crit_magnet_pull = 0.0
 shield_charges = 0
 
-bonus_ball = GameSprite("BonusBall.png", -100, -100, 38, 38, 30)
-bonus_active = False
-bdx, bdy = 4, -3
+bonus_balls = []
 
 bot_react_x = win_width // 2
 
 collected_upgrades = {}
-
-bonus_score_reward = 2
-bonus_life_reward = 1
 
 build_page = 0
 
 
 def apply_upgrade(card):
     global lives, crit_height, dash_cd_ms, dash_bonus_mult, bot_react_x
-    global crit_magnet_pull, shield_charges, bonus_active, bdx, bdy
-    global bonus_score_reward, bonus_life_reward
+    global crit_magnet_pull, shield_charges
 
     card_id = card["id"]
     val = card["val"]
@@ -357,12 +350,18 @@ def apply_upgrade(card):
     elif card_id == "bot_nerf":
         bot_react_x = min(win_width - 230, bot_react_x + val)
     elif card_id == "double_ball":
-        bonus_score_reward = val
-        bonus_life_reward = 1 if val == 2 else (2 if val == 3 else 3)
-        bonus_active = True
-        bonus_ball.rect.center = (win_width // 2, win_height // 2)
-        bdx = random.choice([-4, 4])
-        bdy = random.choice([-4, -3, 3, 4])
+        score_rew = val
+        life_rew = 1 if val == 2 else (2 if val == 3 else 3)
+        sprite_name = "BonusBall2.png" if len(bonus_balls) >= 1 else "BonusBall.png"
+        new_ball = GameSprite(sprite_name, win_width // 2 - 19, win_height // 2 - 19, 38, 38, 30)
+        bonus_balls.append({
+            "sprite": new_ball,
+            "dx": random.choice([-4, 4]),
+            "dy": random.choice([-4, -3, 3, 4]),
+            "score_reward": score_rew,
+            "life_reward": life_rew,
+        })
+
     elif card_id == "crit_magnet":
         crit_magnet_pull += val
     elif card_id == "shield":
@@ -509,13 +508,6 @@ while game:
                 rebinding_action = None
                 continue
 
-            if e.key == controls["vol_down"]:
-                max_music_vol = round(max(0.0, max_music_vol - 0.01), 2)
-                vol_hud_until = pygame.time.get_ticks() + 1500
-            elif e.key == controls["vol_up"]:
-                max_music_vol = round(min(0.50, max_music_vol + 0.01), 2)
-                vol_hud_until = pygame.time.get_ticks() + 1500
-
             if e.key == controls["skip"] and music_state == "playing":
                 if (
                     n_hold_start is not None
@@ -609,17 +601,17 @@ while game:
                         apply_upgrade(draft_choices[0])
                         picked_card_idx = 0
                         pick_anim_until = pygame.time.get_ticks() + 450
-                        csound.play()
+                        ssound.play()
                     elif e.key == pygame.K_2 and len(draft_choices) >= 2:
                         apply_upgrade(draft_choices[1])
                         picked_card_idx = 1
                         pick_anim_until = pygame.time.get_ticks() + 450
-                        csound.play()
+                        ssound.play()
                     elif e.key == pygame.K_3 and len(draft_choices) >= 3:
                         apply_upgrade(draft_choices[2])
                         picked_card_idx = 2
                         pick_anim_until = pygame.time.get_ticks() + 450
-                        csound.play()
+                        ssound.play()
 
             elif not finish:
                 if e.key == pygame.K_SPACE:
@@ -1007,6 +999,25 @@ while game:
             (120, 90, 0),
             (win_width // 2, 80),
         )
+        life_color = (255, 60, 60) if lives <= 3 else (100, 255, 100)
+        draw_shadow_text(
+            window,
+            t["lives"].format(lives=lives),
+            font,
+            life_color,
+            (80, 30, 30),
+            (win_width - 75, 25),
+        )
+        if shield_charges > 0:
+            draw_shadow_text(
+                window,
+                t["shields"].format(shields=shield_charges),
+                small_font,
+                (0, 255, 255),
+                (0, 80, 90),
+                (win_width - 75, 50),
+                offset=1,
+            )
 
         card_w, card_h = 200, 240
         spacing = 20
@@ -1114,8 +1125,7 @@ while game:
             win_width,
             win_height,
             dsound,
-            bonus_ball if bonus_active else None,
-            bdx,
+            bonus_balls,
         )
 
 
@@ -1313,7 +1323,7 @@ while game:
                 BallsInYoJaws.rect.y = -50
                 crit_magnet_pull = 0.0
                 shield_charges = 0
-                bonus_active = False
+                bonus_balls.clear()
                 max_speed_bounces = 0
 
         if BallsInYoJaws.rect.x > win_width + 10:
@@ -1386,35 +1396,36 @@ while game:
             window.blit(ghost, pos)
 
         BallsInYoJaws.reset(window)
-        if bonus_active:
-            bonus_ball.rect.x += bdx
-            bonus_ball.rect.y += bdy
+        for b in bonus_balls[:]:
+            b_sprite = b["sprite"]
+            b_sprite.rect.x += b["dx"]
+            b_sprite.rect.y += b["dy"]
 
-            if bonus_ball.rect.top < 0 or bonus_ball.rect.bottom > win_height:
-                bdy *= -1
+            if b_sprite.rect.top < 0 or b_sprite.rect.bottom > win_height:
+                b["dy"] *= -1
 
-            if pygame.sprite.collide_rect(Pong1, bonus_ball) and bdx < 0:
-                bonus_ball.rect.left = Pong1.rect.right
-                bdx *= -1.12
-                bdy = get_swing_dy(Pong1.vy, now < Pong1.dash_until)
+            if pygame.sprite.collide_rect(Pong1, b_sprite) and b["dx"] < 0:
+                b_sprite.rect.left = Pong1.rect.right
+                b["dx"] *= -1.12
+                b["dy"] = get_swing_dy(Pong1.vy, now < Pong1.dash_until)
                 ssound.play()
 
-            if pygame.sprite.collide_rect(Pong2, bonus_ball) and bdx > 0:
-                bonus_ball.rect.right = Pong2.rect.left
-                bdx *= -1.12
-                bdy = get_swing_dy(Pong2.vy, now < Pong2.dash_until)
+            if pygame.sprite.collide_rect(Pong2, b_sprite) and b["dx"] > 0:
+                b_sprite.rect.right = Pong2.rect.left
+                b["dx"] *= -1.12
+                b["dy"] = get_swing_dy(Pong2.vy, now < Pong2.dash_until)
                 ssound.play()
 
-            if bonus_ball.rect.x < -50:
-                bonus_active = False
-                lives = min(10, lives + bonus_life_reward)
+            if b_sprite.rect.x < -50:
+                bonus_balls.remove(b)
+                lives = min(10, lives + b["life_reward"])
                 cheer_sound.play()
-                spawn_crit_particles(30, bonus_ball.rect.centery)
-            elif bonus_ball.rect.x > win_width + 10:
-                bonus_active = False
-                Pscore1 += bonus_score_reward
+                spawn_crit_particles(30, b_sprite.rect.centery)
+            elif b_sprite.rect.x > win_width + 10:
+                bonus_balls.remove(b)
+                Pscore1 += b["score_reward"]
                 cheer_sound.play()
-                spawn_crit_particles(win_width - 30, bonus_ball.rect.centery)
+                spawn_crit_particles(win_width - 30, b_sprite.rect.centery)
 
                 if Pscore1 >= next_draft_score:
                     next_draft_score += 3
@@ -1428,12 +1439,11 @@ while game:
                         )
                         and not (c["id"] == "crit_magnet" and crit_magnet_pull > 0)
                     ]
-
                     draft_choices = roll_draft_cards(available_cards, 3)
                     drafting = True
-
             else:
-                bonus_ball.reset(window)
+                b_sprite.reset(window)
+
 
         for p in particles[:]:
             p["x"] += p["vx"]
@@ -1566,6 +1576,15 @@ while game:
             flush_sound.stop()
             flush_playing = False
         n_hold_start = None
+
+    vol_step = 0.003
+    if keys[controls["vol_down"]]:
+        max_music_vol = max(0.0, max_music_vol - vol_step)
+        vol_hud_until = pygame.time.get_ticks() + 1200
+    if keys[controls["vol_up"]]:
+        max_music_vol = min(0.50, max_music_vol + vol_step)
+        vol_hud_until = pygame.time.get_ticks() + 1200
+
 
     if pygame.time.get_ticks() < vol_hud_until:
         vol_pct = int((max_music_vol / 0.50) * 100)
