@@ -112,6 +112,9 @@ dsound = load_sfx("Dash.ogg")
 dsound.set_volume(0.2)
 sad_sounds = [load_sfx(f"Sad{i}.ogg") for i in range(1, 4)]
 yum_sounds = [load_sfx(f"Yum{i}.ogg") for i in range(1, 4)]
+author_notes = [load_sfx(f"AuthorNote{i}.ogg") for i in range(1, 4)]
+for s in author_notes:
+    s.set_volume(0.35)
 rsound = load_sfx("restart.ogg")
 rsound.set_volume(0.2)
 boo_sound = load_sfx("Boo.ogg")
@@ -190,6 +193,12 @@ show_controls = False
 show_gallery = False
 gallery_index = 0
 gallery_tab = "base"
+
+
+def maybe_play_author_note(chance=50):
+    if random.randint(1, chance) == 1:
+        note = random.choices(author_notes, weights=[10, 10, 2], k=1)[0]
+        note.play()
 
 
 def get_active_gallery_list():
@@ -397,11 +406,20 @@ loaded_settings = load_json(SETTINGS_FILE, {})
 current_lang = (
     loaded_settings.get("lang", "en") if isinstance(loaded_settings, dict) else "en"
 )
+streamer_mode = (
+    loaded_settings.get("streamer_mode", False)
+    if isinstance(loaded_settings, dict)
+    else False
+)
 
 
-def save_lang():
+def save_settings():
     with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
-        json.dump({"lang": current_lang}, f, indent=2)
+        json.dump(
+            {"lang": current_lang, "streamer_mode": streamer_mode},
+            f,
+            indent=2,
+        )
 
 
 show_lang = False
@@ -591,6 +609,9 @@ def start_next_song_preload():
 
 
 start_next_song_preload()
+maybe_play_author_note(chance=25)
+np_scroll_start = 0
+last_np_text = ""
 
 while game:
     if music_state == "inserting":
@@ -620,7 +641,6 @@ while game:
             music_state = "ejecting"
             start_next_song_preload()
 
-
     elif music_state == "ejecting":
         if not ch_cassette.get_busy():
             ch_cassette.play(cas_insert, maxtime=1000)
@@ -639,8 +659,12 @@ while game:
     elif music_clarity > target_clarity:
         music_clarity = max(0.0, music_clarity - step)
 
-    pygame.mixer.music.set_volume(max_music_vol * music_clarity)
-    ch_muffled.set_volume((max_music_vol * 1.4) * (1.0 - music_clarity))
+    if streamer_mode:
+        pygame.mixer.music.set_volume(0.0)
+        ch_muffled.set_volume(0.0)
+    else:
+        pygame.mixer.music.set_volume(max_music_vol * music_clarity)
+        ch_muffled.set_volume((max_music_vol * 1.4) * (1.0 - music_clarity))
 
     for e in pygame.event.get():
         if e.type == pygame.QUIT:
@@ -680,6 +704,16 @@ while game:
                 ):
                     show_controls = not show_controls
                     rebinding_action = None
+                elif (
+                    e.key == pygame.K_m
+                    and not show_controls
+                    and not show_gallery
+                    and not show_records
+                    and not show_lang
+                ):
+                    streamer_mode = not streamer_mode
+                    save_settings()
+
                 elif show_controls:
                     bind_map = {
                         pygame.K_1: "up",
@@ -724,11 +758,11 @@ while game:
                 elif show_lang:
                     if e.key == pygame.K_1:
                         current_lang = "en"
-                        save_lang()
+                        save_settings()
                         show_lang = False
                     elif e.key == pygame.K_2:
                         current_lang = "ru"
-                        save_lang()
+                        save_settings()
                         show_lang = False
                     elif e.key == pygame.K_ESCAPE:
                         show_lang = False
@@ -1181,6 +1215,15 @@ while game:
                 (70, 30, 70),
                 (win_width // 2, 342),
             )
+            st_state = t["state_on"] if streamer_mode else t["state_off"]
+            draw_shadow_text(
+                window,
+                t["streamer_btn"].format(state=st_state),
+                small_font,
+                (100, 255, 255) if streamer_mode else (180, 180, 180),
+                (20, 60, 60) if streamer_mode else (45, 45, 45),
+                (win_width // 2, 370),
+            )
 
     elif paused:
         window.blit(background, (0, 0))
@@ -1430,6 +1473,7 @@ while game:
             else:
                 if is_crit:
                     csound.play()
+                    maybe_play_author_note(chance=50)
                 else:
                     ssound.play()
 
@@ -1844,20 +1888,48 @@ while game:
             offset=1,
         )
 
-    if music_state == "playing":
+    if streamer_mode:
+        np_text = t["streamer_np"]
+    elif music_state == "playing":
         np_text = t["now_playing"].format(song=current_song_name)
     else:
         np_text = t["switching"]
 
-    draw_shadow_text(
-        window,
-        np_text,
-        small_font,
-        (220, 220, 220),
-        (40, 40, 40),
-        (win_width // 2, win_height - 16),
-        offset=1,
-    )
+    if np_text != last_np_text:
+        last_np_text = np_text
+        np_scroll_start = pygame.time.get_ticks()
+
+    text_w = small_font.size(np_text)[0]
+    max_np_width = win_width - 30
+
+    if text_w <= max_np_width:
+        # Short titles stay centered as usual
+        draw_shadow_text(
+            window,
+            np_text,
+            small_font,
+            (220, 220, 220),
+            (40, 40, 40),
+            (win_width // 2, win_height - 16),
+            offset=1,
+        )
+    else:
+        # Long titles pause 1.5s, then scroll left seamlessly with a repeat gap
+        gap = 80
+        cycle_w = text_w + gap
+        elapsed_ms = max(0, pygame.time.get_ticks() - np_scroll_start - 1500)
+        offset_x = int((elapsed_ms * 0.045) % cycle_w)  # ~45 px/sec
+
+        ticker_surf = pygame.Surface((max_np_width, 26), pygame.SRCALPHA)
+        for copy_x in (-offset_x, -offset_x + cycle_w):
+            if copy_x < max_np_width and copy_x + text_w > 0:
+                shd = small_font.render(np_text, True, (40, 40, 40))
+                txt = small_font.render(np_text, True, (220, 220, 220))
+                ticker_surf.blit(shd, (copy_x + 1, 3))
+                ticker_surf.blit(txt, (copy_x, 2))
+
+        window.blit(ticker_surf, (15, win_height - 28))
+
 
     pygame.display.update()
     clock.tick(FPS)

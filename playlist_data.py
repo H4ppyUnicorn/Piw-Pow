@@ -31,6 +31,25 @@ SONGS = [
     ("TRP.ogg", "Emoticon - The Right Place (HappyUnicorn cut ver.)"),
     ("Bumblefuck.ogg", "Renard - Bumblefuck"),
     ("LOONYLEGS.ogg", "4lung - DR. LOONYLEGS GETS E COLI AND DIES"),
+    ("lolenough.ogg", "Goreshit - am i loli enough"),
+    ("AintLow.ogg", "Goreshit - Say It Aint Low"),
+    ("Puffy.ogg", "Goreshit - Puffyuffypuffpuff"),
+    ("NoProblem.ogg", "Goreshit - No Problem!"),
+    ("Lovism.ogg", "Goreshit - Lovism"),
+    ("BISTB.ogg", "Goreshit - Black Is the New Black"),
+    ("207LIVERS.ogg", "Waqq2669 - 207 LIVERS"),
+    ("Autistic.ogg", "Goreshit - You dont have to be autistic to listen to Goreshit, but It does help."),
+    ("MSMCC.ogg", "Waqq2669 - MARIO STOLE MY CREDIT CARD"),
+    ("BigShot.ogg", "Renard - Big Shot"),
+    ("BUDDY.ogg", "Renard - *.BUDDY"),
+    ("HEYFUCKER.ogg", "KITCALIBER - HEY FUCKER"),
+    ("INSIDE99999.ogg", "4lung - INSIDE 99999... 4LUNG REMIX"),
+    ("JDDSE.ogg", "Renard - Jokes Don't Die So Easy"),
+    ("MAYBEYEA.ogg", "The Quick Brown Fox - MAYBE, YEA"),
+    ("Screwball.ogg", "KITCALIBER - Screwball"),
+    ("DIGI-ORDER.ogg", "KITCALIBER - DIGI-ORDER"),
+    ("GMC.ogg", "KITCALIBER - Grand Memory Clobber"),
+    ("HPBS.ogg", "Renard - He Pukes Based Shark (Renard Remix)")
 ]
 
 

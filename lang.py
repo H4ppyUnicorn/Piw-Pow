@@ -1,5 +1,9 @@
 TEXTS = {
     "en": {
+        "streamer_btn": "Press M — Streamer Mode (Mute Music): {state}",
+        "state_on": "ON",
+        "state_off": "OFF",
+        "streamer_np": "Streamer Mode: Built-in music muted",
         "gallery_btn_mods": "Press G for Fail Gallery ({unlocked} / {total} | MODS: {m_unlocked} / {m_total})",
         "gallery_tab_header": "[BASE]   |   MODS   (Z / X / TAB to switch)",  # или динамически:
         "gallery_tabs": "Tab: {current}   (Z / X / TAB — Switch)",
@@ -71,6 +75,10 @@ TEXTS = {
         },
     },
     "ru": {
+        "streamer_btn": "Нажми M — Режим стримера (без музыки): {state}",
+        "state_on": "ВКЛ",
+        "state_off": "ВЫКЛ",
+        "streamer_np": "Режим стримера: встроенная музыка отключена",
         "gallery_btn_mods": "Нажми G — Галерея Фейлов ({unlocked} / {total} | МОДЫ: {m_unlocked} / {m_total})",
         "gallery_tabs": "Вкладка: {current}   (Z / X / TAB — Переключить)",
         "tab_base": "БАЗА",
