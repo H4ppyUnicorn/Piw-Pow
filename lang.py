@@ -1,5 +1,10 @@
 TEXTS = {
     "en": {
+        "gallery_btn_mods": "Press G for Fail Gallery ({unlocked} / {total} | MODS: {m_unlocked} / {m_total})",
+        "gallery_tab_header": "[BASE]   |   MODS   (Z / X / TAB to switch)",  # или динамически:
+        "gallery_tabs": "Tab: {current}   (Z / X / TAB — Switch)",
+        "tab_base": "BASE",
+        "tab_mods": "MODS",
         "start": "Press SPACE to Start",
         "controls_btn": "Press C for Controls",
         "gallery_btn": "Press G for Fail Gallery ({unlocked} / {total})",
@@ -66,6 +71,10 @@ TEXTS = {
         },
     },
     "ru": {
+        "gallery_btn_mods": "Нажми G — Галерея Фейлов ({unlocked} / {total} | МОДЫ: {m_unlocked} / {m_total})",
+        "gallery_tabs": "Вкладка: {current}   (Z / X / TAB — Переключить)",
+        "tab_base": "БАЗА",
+        "tab_mods": "МОДЫ",
         "start": "Нажми SPACE для старта",
         "controls_btn": "Нажми C — Управление",
         "gallery_btn": "Нажми G — Галерея Фейлов ({unlocked} / {total})",

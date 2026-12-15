@@ -1,8 +1,15 @@
 import math
 import os
 import random
+import sys
 
 import pygame
+
+RESOURCE_DIR = (
+    sys._MEIPASS
+    if getattr(sys, "frozen", False)
+    else os.path.dirname(os.path.abspath(__file__))
+)
 
 
 def draw_shadow_text(
@@ -27,10 +34,15 @@ def draw_shadow_text(
 class GameSprite(pygame.sprite.Sprite):
     def __init__(self, player_image, player_x, player_y, size_x, size_y, player_speed):
         super().__init__()
-        img_path = os.path.join("sprites", player_image)
-        self.image = pygame.transform.scale(
-            pygame.image.load(img_path), (size_x, size_y)
+        img_path = (
+            player_image
+            if os.path.isabs(player_image)
+            else os.path.join(RESOURCE_DIR, "sprites", player_image)
         )
+        self.image = pygame.transform.scale(
+            pygame.image.load(img_path).convert_alpha(), (size_x, size_y)
+        )
+
         self.speed = player_speed
         self.rect = self.image.get_rect()
         self.rect.x = player_x

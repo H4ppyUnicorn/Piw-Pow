@@ -1,6 +1,13 @@
 import os
+import sys
 
 import pygame
+
+RESOURCE_DIR = (
+    sys._MEIPASS
+    if getattr(sys, "frozen", False)
+    else os.path.dirname(os.path.abspath(__file__))
+)
 
 SONGS = [
     ("FFS.ogg", "SeyNoe - FFS"),
@@ -23,11 +30,12 @@ SONGS = [
     ("Batmeats.ogg", "Rotteen - Batmeats (HappyUnicorn cut ver.)"),
     ("TRP.ogg", "Emoticon - The Right Place (HappyUnicorn cut ver.)"),
     ("Bumblefuck.ogg", "Renard - Bumblefuck"),
-    ("LOONYLEGS.ogg", "4lung - DR. LOONYLEGS GETS E COLI AND DIES")
+    ("LOONYLEGS.ogg", "4lung - DR. LOONYLEGS GETS E COLI AND DIES"),
 ]
+
 
 def load_song_pair(index):
     fname, title = SONGS[index]
-    clear_snd = pygame.mixer.Sound(os.path.join("music", "normal", fname))
-    muf_snd = pygame.mixer.Sound(os.path.join("music", "muffled", fname))
-    return clear_snd, muf_snd, title
+    clear_path = os.path.join(RESOURCE_DIR, "music", "normal", fname)
+    muf_snd = pygame.mixer.Sound(os.path.join(RESOURCE_DIR, "music", "muffled", fname))
+    return clear_path, muf_snd, title
